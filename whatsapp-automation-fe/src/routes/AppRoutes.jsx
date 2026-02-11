@@ -1,0 +1,98 @@
+import { Routes, Route, Navigate } from "react-router-dom";
+
+import Dashboard from "../components/pages/dashboard/Dashboard";
+
+import BusinessList from "../components/pages/Business/BusinessList";
+import CreateBusiness from "../components/pages/Business/CreateBusiness";
+import BusinessView from "../components/pages/Business/BusinessView";
+
+import WhatsAppAccounts from "../components/pages/WhatsApp/WhatsAppAccounts";
+
+import Templates from "../components/pages/dashboard/Templates"; // ✅ Template List (use your list component)
+import CreateTemplate from "../components/pages/Templates/CreateTemplate";
+
+// import Campaigns from "../components/pages/dashboard/Campaigns"; // ✅ Campaign List
+// import CreateCampaign from "../components/pages/Campaigns/CreateCampaign"; // ✅ create page (make this file)
+
+import Chatbot from "../components/pages/dashboard/Chatbot";
+
+import NotFound from "../components/pages/NotFound";
+import AuthLayout from "../components/layout/AuthLayout";
+import LayoutShell from "../components/layout/LayoutShell";
+import { useAuth } from "../hooks/useAuth";
+import AuthSlide from "../components/pages/auth/AuthSlide";
+import TemplateList from "../components/pages/Templates/TemplateList";
+import TemplateView from "../components/pages/Templates/TemplateView";
+import EditTemplate from "../components/pages/Templates/EditTemplate";
+
+function Protected({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+
+  const token = localStorage.getItem("token");
+  return user || token ? children : <Navigate to="/login" replace />;
+}
+
+function RootRedirect() {
+  const { user, loading } = useAuth();
+  const token = localStorage.getItem("token");
+  if (loading) return null;
+
+  return user || token ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />;
+}
+
+export default function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<RootRedirect />} />
+
+      <Route element={<AuthLayout />}>
+        <Route path="/login" element={<AuthSlide />} />
+        <Route path="/signup" element={<AuthSlide />} />
+      </Route>
+
+      <Route
+        element={
+          <Protected>
+            <LayoutShell />
+          </Protected>
+        }
+      >
+        <Route path="/dashboard" element={<Dashboard />} />
+
+        {/* Business */}
+        <Route path="/business">
+          <Route index element={<BusinessList />} />
+          <Route path="create" element={<CreateBusiness />} />
+          <Route path=":id" element={<BusinessView />} />
+        </Route>
+
+        {/* WhatsApp */}
+        <Route path="/whatsapp" element={<WhatsAppAccounts />} />
+
+        {/* ✅ Templates (List + Create) */}
+        <Route path="/templates">
+          <Route index element={<TemplateList />} />
+
+          {/* static routes first */}
+          <Route path="create" element={<CreateTemplate />} />
+          <Route path="edit/:id" element={<EditTemplate />} />
+
+          {/* dynamic last */}
+          <Route path=":id" element={<TemplateView />} />
+        </Route>
+
+
+        {/* ✅ Campaigns (List + Create) */}
+        {/* <Route path="/campaigns">
+          <Route index element={<Campaigns />} />
+          <Route path="create" element={<CreateCampaign />} />
+        </Route> */}
+
+        <Route path="/chatbot" element={<Chatbot />} />
+      </Route>
+
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}
