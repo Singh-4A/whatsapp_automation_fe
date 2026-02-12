@@ -35,6 +35,17 @@ export const createWhatsAppAccount = async (payload) => {
 //   return res?.data;
 // };
 
+export const deleteCampaign = async (id) => {
+  const res = await axios.delete(`/campaigns/${id}`);
+  return res.data;
+};
+
+export const createWhatsAppCampaign = async (payload) => {
+  // payload: { businessId, name, templateId, contactIds }
+  const res = await api.post(`/campaigns/create`, payload);
+  return res.data;
+};
+
 
 // ✅ Businesses list (with search q)
 export const getBusinesses = async ({ page = 1, limit = 10, q = "" }) => {
@@ -75,5 +86,6 @@ export const getContacts = async ({ businessId, search = "", page = 1, limit = 2
 // ✅ Send Campaign
 export const sendWhatsAppCampaign = async (payload) => {
   const res = await api.post(`/messages/send`, payload);
+
   return res?.data;
 };

@@ -1,135 +1,153 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { toast } from "react-toastify";
+
 import {
+  Dialog,
+  DialogContent,
   Box,
   Card,
   CardContent,
   Typography,
   TextField,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Button,
   Chip,
-  OutlinedInput,
   CircularProgress,
   Divider,
-  Avatar,
   Stack,
   Alert,
-  InputAdornment,
-  Skeleton,
+  IconButton,
 } from "@mui/material";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import Autocomplete from "@mui/material/Autocomplete";
 
 import CampaignIcon from "@mui/icons-material/Campaign";
 import BusinessIcon from "@mui/icons-material/Business";
 import DescriptionIcon from "@mui/icons-material/Description";
 import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
-import SearchIcon from "@mui/icons-material/Search";
 import SendIcon from "@mui/icons-material/Send";
+import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
+import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 
 import {
   getBusinesses,
+  getWhatsAppByBusiness,
   getApprovedTemplates,
   getContacts,
+  createWhatsAppCampaign,
   sendWhatsAppCampaign,
 } from "../../api/whatsapp.api";
 
-import WhatsAppCampaignSkeleton from "./WhatsAppCampaignSkeleton";
-
 const safeArr = (v) => (Array.isArray(v) ? v : []);
 
-export default function WhatsAppCampaignForm() {
-  // ✅ Business
+export default function WhatsAppCampaignModal({ open, onClose }) {
   const [businesses, setBusinesses] = useState([]);
-  const [businessId, setBusinessId] = useState("");
-  const [businessSearch, setBusinessSearch] = useState("");
-  const [loadingBusinesses, setLoadingBusinesses] = useState(false);
+  const [accounts, setAccounts] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [contacts, setContacts] = useState([]);
 
-  // ✅ Campaign
+  const [selectedBusiness, setSelectedBusiness] = useState(null);
+  const [selectedAccount, setSelectedAccount] = useState(null);
+  const [selectedTemplate, setSelectedTemplate] = useState(null);
+  const [selectedContacts, setSelectedContacts] = useState([]);
+
   const [campaignName, setCampaignName] = useState("");
 
-  // ✅ Template
-  const [templates, setTemplates] = useState([]);
-  const [templateId, setTemplateId] = useState("");
-  const [templateSearch, setTemplateSearch] = useState("");
+  const [loadingBusinesses, setLoadingBusinesses] = useState(false);
+  const [loadingAccounts, setLoadingAccounts] = useState(false);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
-
-  // ✅ Contacts
-  const [contacts, setContacts] = useState([]);
-  const [selectedContactIds, setSelectedContactIds] = useState([]);
-  const [contactSearch, setContactSearch] = useState("");
   const [loadingContacts, setLoadingContacts] = useState(false);
 
-  // ✅ Send
+  const [creating, setCreating] = useState(false);
   const [sending, setSending] = useState(false);
 
-  // ✅ Alerts
+  const [campaignId, setCampaignId] = useState("");
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const initialLoading = useMemo(
-    () => loadingBusinesses && businesses.length === 0,
-    [loadingBusinesses, businesses]
+  const businessId = selectedBusiness ? String(selectedBusiness?.id) : "";
+  const whatsappAccountId = selectedAccount ? String(selectedAccount?.id) : "";
+  const templateId = selectedTemplate ? String(selectedTemplate?.id) : "";
+
+  const selectedContactIds = useMemo(
+    () => selectedContacts.map((c) => String(c?.id)).filter(Boolean),
+    [selectedContacts]
   );
 
-  const selectedBusiness = useMemo(
-    () => businesses.find((b) => String(b?.id) === String(businessId)),
-    [businesses, businessId]
-  );
-
-  const selectedTemplate = useMemo(
-    () => templates.find((t) => String(t?.id) === String(templateId)),
-    [templates, templateId]
-  );
-
-  const isValid = useMemo(() => {
+  // ✅ form valid: name min 3
+  const isFormValid = useMemo(() => {
     return (
       !!businessId &&
-      campaignName.trim().length >= 3 &&
       !!templateId &&
-      selectedContactIds.length > 0 &&
-      !sending
+      !!whatsappAccountId &&
+      campaignName.trim().length >= 3 &&
+      selectedContactIds.length > 0
     );
-  }, [businessId, campaignName, templateId, selectedContactIds, sending]);
+  }, [businessId, templateId, whatsappAccountId, campaignName, selectedContactIds]);
 
-  // ✅ 1) Load businesses with q (debounce)
+  const canCreate = useMemo(() => isFormValid && !creating && !sending, [
+    isFormValid,
+    creating,
+    sending,
+  ]);
+  const canSend = useMemo(() => isFormValid && !sending && !creating, [
+    isFormValid,
+    sending,
+    creating,
+  ]);
+
   useEffect(() => {
-    const t = setTimeout(async () => {
+    if (!open) return;
+    setError("");
+    setSuccess("");
+  }, [open]);
+
+  // ✅ businesses
+  useEffect(() => {
+    if (!open) return;
+    (async () => {
       try {
-        setError("");
-        setSuccess("");
         setLoadingBusinesses(true);
-
-        const data = await getBusinesses({ page: 1, limit: 10, q: businessSearch });
+        const data = await getBusinesses({ page: 1, limit: 50, q: "" });
         const list = safeArr(data?.data || data?.items || data?.results || data);
-
         setBusinesses(list);
-        if (!businessId && list.length) setBusinessId(String(list[0]?.id));
       } catch (e) {
         setError(e?.message || "Failed to load businesses");
       } finally {
         setLoadingBusinesses(false);
       }
-    }, 350);
+    })();
+  }, [open]);
 
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [businessSearch]);
-
-  // ✅ 2) When business changes: reset + fetch templates + fetch contacts
+  // ✅ business change -> accounts/templates/contacts
   useEffect(() => {
+    if (!open) return;
+
+    setSelectedAccount(null);
+    setSelectedTemplate(null);
+    setSelectedContacts([]);
+    setCampaignId("");
+
+    setAccounts([]);
+    setTemplates([]);
+    setContacts([]);
+
     if (!businessId) return;
 
-    // reset dependent
-    setTemplates([]);
-    setTemplateId("");
-    setTemplateSearch("");
-    setContacts([]);
-    setSelectedContactIds([]);
-    setContactSearch("");
+    (async () => {
+      try {
+        setLoadingAccounts(true);
+        const data = await getWhatsAppByBusiness({ businessId });
+        const list = safeArr(data?.data || data?.items || data?.results || data);
+        setAccounts(list);
+        if (list?.length) setSelectedAccount(list[0]);
+      } catch (e) {
+        setError(e?.message || "Failed to load WhatsApp accounts");
+      } finally {
+        setLoadingAccounts(false);
+      }
+    })();
 
-    // fetch templates (initial)
     (async () => {
       try {
         setLoadingTemplates(true);
@@ -149,7 +167,6 @@ export default function WhatsAppCampaignForm() {
       }
     })();
 
-    // fetch contacts (initial)
     (async () => {
       try {
         setLoadingContacts(true);
@@ -162,118 +179,130 @@ export default function WhatsAppCampaignForm() {
         setLoadingContacts(false);
       }
     })();
-  }, [businessId]);
+  }, [open, businessId]);
 
-  // ✅ 3) Template search (debounce)
-  useEffect(() => {
-    if (!businessId) return;
+  // ✅ EXACT payload you want (second payload)
+  const buildPayload = () => ({
+    businessId,
+    name: campaignName.trim(),
+    templateId,
+    whatsappAccountId,
+    contactIds: selectedContactIds,
+  });
 
-    const t = setTimeout(async () => {
-      try {
-        setLoadingTemplates(true);
-        const data = await getApprovedTemplates({
-          businessId,
-          status: "APPROVED",
-          page: 1,
-          limit: 200,
-          q: templateSearch,
-        });
-        const list = safeArr(data?.data || data?.items || data?.results || data);
-        setTemplates(list);
-        setTemplateId(""); // optional: reset template when search changes
-      } catch (e) {
-        setError(e?.message || "Failed to search templates");
-      } finally {
-        setLoadingTemplates(false);
-      }
-    }, 300);
+  // ✅ Create: send same payload
+  const onCreate = async () => {
+    try {
+      setError("");
+      setSuccess("");
+      setCreating(true);
 
-    return () => clearTimeout(t);
-  }, [businessId, templateSearch]);
+      const payload = buildPayload();
+      console.log("CREATE payload:", payload);
 
-  // ✅ 4) Contacts search (debounce)
-  useEffect(() => {
-    if (!businessId) return;
+      const res = await createWhatsAppCampaign(payload);
 
-    const t = setTimeout(async () => {
-      try {
-        setLoadingContacts(true);
-        const data = await getContacts({ businessId, search: contactSearch });
-        const list = safeArr(data?.data || data?.items || data?.results || data);
-        setContacts(list);
-      } catch (e) {
-        setError(e?.message || "Failed to search contacts");
-      } finally {
-        setLoadingContacts(false);
-      }
-    }, 300);
+      const newId =
+        res?.data?.id ??
+        res?.data?._id ??
+        res?.data?.campaignId ??
+        res?.id ??
+        res?._id ??
+        res?.campaignId ??
+        "";
 
-    return () => clearTimeout(t);
-  }, [businessId, contactSearch]);
+      if (newId) setCampaignId(String(newId));
+      toast.success("Campaign created ✅");
+       onClose(false)
+      // setSuccess("Campaign created ✅");
+    } catch (e) {
+      setError(e?.response?.data?.message || e?.message || "Failed to create campaign");
+    } finally {
+      setCreating(false);
+    }
+  };
 
-  // ✅ SEND
+  // ✅ Send: send same payload to /messages/send
   const onSend = async () => {
     try {
       setError("");
       setSuccess("");
       setSending(true);
 
-      const payload = {
-        businessId,
-        name: campaignName.trim(),
-        templateId,
-        contactIds: selectedContactIds,
-      };
+      const payload = buildPayload();
+      console.log("SEND payload:", payload);
 
       await sendWhatsAppCampaign(payload);
 
-      setSuccess("Campaign sent successfully ✅");
+      toast.success("Campaign sent successfully ✅");
+
+      setCampaignId("");
       setCampaignName("");
-      setTemplateId("");
-      setSelectedContactIds([]);
+      setSelectedTemplate(null);
+      setSelectedContacts([]);
+      onClose(false)
     } catch (e) {
-      setError(e?.message || "Failed to send campaign");
+      setError(e?.response?.data?.message || e?.message || "Failed to send campaign");
     } finally {
       setSending(false);
     }
   };
 
-  if (initialLoading) return <WhatsAppCampaignSkeleton />;
-
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        p: { xs: 2, md: 4 },
-        background:
-          "radial-gradient(1200px 600px at 10% 10%, rgba(37, 211, 102, 0.18), transparent), radial-gradient(900px 500px at 90% 20%, rgba(33, 150, 243, 0.12), transparent), #0b1220",
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="md"
+      PaperProps={{
+        sx: {
+          borderRadius: 5,
+          overflow: "hidden",
+          // ✅ background fixed (clean like list page)
+          bgcolor: "#ffffff",
+          boxShadow: "0 30px 90px rgba(0,0,0,0.25)",
+        },
       }}
     >
-      <Box sx={{ maxWidth: 1100, mx: "auto" }}>
-        <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }}>
-          <Avatar
+      {/* ✅ Modal outside background (clean grey) */}
+      <DialogContent
+        sx={{
+          p: { xs: 2, md: 2.5 },
+          background: "#f3f5f7", // ✅ list-page like
+        }}
+      >
+        {/* Header */}
+        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }}>
+          <Box
             sx={{
-              bgcolor: "rgba(37, 211, 102, 0.2)",
-              color: "#25D366",
-              width: 46,
-              height: 46,
+              width: 44,
+              height: 44,
+              borderRadius: 2.5,
+              display: "grid",
+              placeItems: "center",
+              bgcolor: "rgba(37, 211, 102, 0.14)",
+              border: "1px solid rgba(37, 211, 102, 0.25)",
             }}
           >
-            <CampaignIcon />
-          </Avatar>
+            <CampaignIcon sx={{ color: "#1aa85a" }} />
+          </Box>
 
           <Box sx={{ flex: 1 }}>
-            <Typography variant="h5" sx={{ color: "#fff", fontWeight: 800 }}>
+            <Typography sx={{ fontSize: 18, fontWeight: 900, color: "#101828" }}>
               WhatsApp Campaign
             </Typography>
-            <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.7)" }}>
-              Select Business → Select Template → Select Contacts → Send
+            <Typography sx={{ fontSize: 12, color: "rgba(16,24,40,0.55)" }}>
+              Select Business → Select Account → Select Template → Select Contacts → Create/Send
             </Typography>
           </Box>
+
+          <IconButton onClick={onClose} sx={{ bgcolor: "#fff" }}>
+            <CloseRoundedIcon />
+          </IconButton>
         </Stack>
 
         {(error || success) && (
-          <Box sx={{ mb: 2 }}>
+          <Box sx={{ mb: 1.5 }}>
             {error && <Alert severity="error">{error}</Alert>}
             {success && <Alert severity="success">{success}</Alert>}
           </Box>
@@ -281,16 +310,14 @@ export default function WhatsAppCampaignForm() {
 
         <Card
           sx={{
-            borderRadius: 4,
-            overflow: "hidden",
-            background:
-              "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03))",
-            border: "1px solid rgba(255,255,255,0.12)",
-            boxShadow: "0 18px 50px rgba(0,0,0,0.45)",
+            borderRadius: 5,
+            border: "1px solid rgba(16,24,40,0.08)",
+            boxShadow: "0 14px 45px rgba(16,24,40,0.08)",
+            bgcolor: "#fff",
           }}
         >
-          <CardContent sx={{ p: { xs: 2.5, md: 3.5 } }}>
-            <Typography variant="subtitle1" sx={{ color: "#fff", fontWeight: 800, mb: 2 }}>
+          <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
+            <Typography sx={{ fontWeight: 900, color: "#101828", mb: 2 }}>
               Campaign Details
             </Typography>
 
@@ -301,332 +328,294 @@ export default function WhatsAppCampaignForm() {
                 gap: 2,
               }}
             >
-              {/* Business Search */}
-              <TextField
-                value={businessSearch}
-                onChange={(e) => setBusinessSearch(e.target.value)}
-                label="Search Business"
-                placeholder="type business name..."
-                fullWidth
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                  endAdornment: loadingBusinesses ? (
-                    <InputAdornment position="end">
-                      <CircularProgress size={18} />
-                    </InputAdornment>
-                  ) : null,
-                }}
-                sx={darkFieldSx}
+              {/* Business */}
+              <Autocomplete
+                options={businesses}
+                value={selectedBusiness}
+                onChange={(_, val) => setSelectedBusiness(val)}
+                loading={loadingBusinesses}
+                getOptionLabel={(o) => o?.name || `#${o?.id}`}
+                isOptionEqualToValue={(a, b) => String(a?.id) === String(b?.id)}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Select Business"
+                    placeholder="Type to search business..."
+                    InputProps={{
+                      ...params.InputProps,
+                      startAdornment: (
+                        <>
+                          <BusinessIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
+                          {params.InputProps.startAdornment}
+                        </>
+                      ),
+                      endAdornment: (
+                        <>
+                          {loadingBusinesses ? <CircularProgress size={18} /> : null}
+                          {params.InputProps.endAdornment}
+                        </>
+                      ),
+                    }}
+                  />
+                )}
               />
 
-              {/* Business Select */}
-              <FormControl fullWidth sx={darkFieldSx}>
-                <InputLabel id="biz-label">Select Business</InputLabel>
-                <Select
-                  labelId="biz-label"
-                  value={businessId}
-                  label="Select Business"
-                  onChange={(e) => setBusinessId(e.target.value)}
-                  input={<OutlinedInput label="Select Business" />}
-                  startAdornment={
-                    <InputAdornment position="start" sx={{ ml: 0.5 }}>
-                      <BusinessIcon />
-                    </InputAdornment>
-                  }
-                >
-                  {loadingBusinesses ? (
-                    Array.from({ length: 6 }).map((_, i) => (
-                      <MenuItem key={i} disabled>
-                        <Skeleton variant="text" width={260} height={22} />
-                      </MenuItem>
-                    ))
-                  ) : businesses.length ? (
-                    businesses.map((b) => (
-                      <MenuItem key={b?.id} value={String(b?.id)}>
-                        {b?.name} {b?.verified ? "✅" : ""}
-                      </MenuItem>
-                    ))
-                  ) : (
-                    <MenuItem value="" disabled>
-                      No businesses found
-                    </MenuItem>
-                  )}
-                </Select>
-              </FormControl>
+              {/* Account */}
+              <Autocomplete
+                options={accounts}
+                value={selectedAccount}
+                onChange={(_, val) => {
+                  setSelectedAccount(val);
+                  setCampaignId("");
+                }}
+                loading={loadingAccounts}
+                disabled={!businessId}
+                getOptionLabel={(o) => o?.phoneNumber || o?.phone || o?.name || `#${o?.id}`}
+                isOptionEqualToValue={(a, b) => String(a?.id) === String(b?.id)}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="WhatsApp Account"
+                    placeholder="Select account..."
+                    InputProps={{
+                      ...params.InputProps,
+                      startAdornment: (
+                        <>
+                          <WhatsAppIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
+                          {params.InputProps.startAdornment}
+                        </>
+                      ),
+                      endAdornment: (
+                        <>
+                          {loadingAccounts ? <CircularProgress size={18} /> : null}
+                          {params.InputProps.endAdornment}
+                        </>
+                      ),
+                    }}
+                  />
+                )}
+              />
 
-              {/* Campaign Name */}
+              {/* Name */}
               <TextField
                 value={campaignName}
-                onChange={(e) => setCampaignName(e.target.value)}
+                onChange={(e) => {
+                  setCampaignName(e.target.value);
+                  setCampaignId("");
+                }}
                 label="Campaign Name"
-                placeholder="e.g. Valentine Offer"
-                fullWidth
+                placeholder="e.g. New Offer"
                 disabled={!businessId}
                 InputProps={{
                   startAdornment: (
-                    <InputAdornment position="start">
-                      <CampaignIcon />
-                    </InputAdornment>
+                    <CampaignIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
                   ),
                 }}
-                sx={darkFieldSx}
               />
 
-              {/* Template Search */}
-              <TextField
-                value={templateSearch}
-                onChange={(e) => setTemplateSearch(e.target.value)}
-                label="Search Template"
-                placeholder="name / text..."
-                fullWidth
-                disabled={!businessId}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                  endAdornment: loadingTemplates ? (
-                    <InputAdornment position="end">
-                      <CircularProgress size={18} />
-                    </InputAdornment>
-                  ) : null,
+              {/* Template */}
+              <Autocomplete
+                options={templates}
+                value={selectedTemplate}
+                onChange={(_, val) => {
+                  setSelectedTemplate(val);
+                  setCampaignId("");
                 }}
-                sx={darkFieldSx}
-              />
-
-              {/* Template Select */}
-              <FormControl fullWidth sx={darkFieldSx}>
-                <InputLabel id="tpl-label">Select Template (Approved)</InputLabel>
-                <Select
-                  labelId="tpl-label"
-                  value={templateId}
-                  label="Select Template (Approved)"
-                  onChange={(e) => setTemplateId(e.target.value)}
-                  input={<OutlinedInput label="Select Template (Approved)" />}
-                  disabled={!businessId || loadingTemplates}
-                  startAdornment={
-                    <InputAdornment position="start" sx={{ ml: 0.5 }}>
-                      <DescriptionIcon />
-                    </InputAdornment>
-                  }
-                >
-                  {loadingTemplates ? (
-                    Array.from({ length: 6 }).map((_, i) => (
-                      <MenuItem key={i} disabled>
-                        <Skeleton variant="text" width={260} height={22} />
-                      </MenuItem>
-                    ))
-                  ) : templates.length ? (
-                    templates.map((t) => (
-                      <MenuItem key={t?.id} value={String(t?.id)}>
-                        {t?.name || `Template #${t?.id}`}
-                      </MenuItem>
-                    ))
-                  ) : (
-                    <MenuItem value="" disabled>
-                      No APPROVED templates found
-                    </MenuItem>
-                  )}
-                </Select>
-              </FormControl>
-
-              {/* Contacts Search */}
-              <TextField
-                value={contactSearch}
-                onChange={(e) => setContactSearch(e.target.value)}
-                label="Search Contacts"
-                placeholder="name / phone..."
-                fullWidth
+                loading={loadingTemplates}
                 disabled={!businessId}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon />
-                    </InputAdornment>
-                  ),
-                  endAdornment: loadingContacts ? (
-                    <InputAdornment position="end">
-                      <CircularProgress size={18} />
-                    </InputAdornment>
-                  ) : null,
-                }}
-                sx={darkFieldSx}
-              />
-            </Box>
-
-            <Divider sx={{ my: 2.5, borderColor: "rgba(255,255,255,0.10)" }} />
-
-            <Typography variant="subtitle1" sx={{ color: "#fff", fontWeight: 800, mb: 1.5 }}>
-              Select Contacts
-            </Typography>
-
-            <FormControl fullWidth sx={darkFieldSx}>
-              <InputLabel id="contacts-label">Select Contacts</InputLabel>
-              <Select
-                labelId="contacts-label"
-                multiple
-                value={selectedContactIds}
-                onChange={(e) => setSelectedContactIds(e.target.value)}
-                input={<OutlinedInput label="Select Contacts" />}
-                disabled={!businessId}
-                startAdornment={
-                  <InputAdornment position="start" sx={{ ml: 0.5 }}>
-                    <PeopleAltIcon />
-                  </InputAdornment>
-                }
-                renderValue={(selected) => (
-                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.8 }}>
-                    {selected.map((id) => {
-                      const c = contacts.find((x) => String(x?.id) === String(id));
-                      const label =
-                        c?.name ||
-                        [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
-                        c?.phone ||
-                        `#${id}`;
-                      return (
-                        <Chip
-                          key={id}
-                          label={label}
-                          onMouseDown={(ev) => ev.stopPropagation()}
-                          onDelete={() =>
-                            setSelectedContactIds((prev) =>
-                              prev.filter((x) => String(x) !== String(id))
-                            )
-                          }
-                          sx={{
-                            bgcolor: "rgba(255,255,255,0.10)",
-                            color: "#fff",
-                            border: "1px solid rgba(255,255,255,0.14)",
-                          }}
-                        />
-                      );
-                    })}
-                  </Box>
+                getOptionLabel={(o) => o?.name || `Template #${o?.id}`}
+                isOptionEqualToValue={(a, b) => String(a?.id) === String(b?.id)}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Select Template (Approved)"
+                    placeholder="Type to search template..."
+                    InputProps={{
+                      ...params.InputProps,
+                      startAdornment: (
+                        <>
+                          <DescriptionIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
+                          {params.InputProps.startAdornment}
+                        </>
+                      ),
+                      endAdornment: (
+                        <>
+                          {loadingTemplates ? <CircularProgress size={18} /> : null}
+                          {params.InputProps.endAdornment}
+                        </>
+                      ),
+                    }}
+                  />
                 )}
-              >
-                {loadingContacts ? (
-                  Array.from({ length: 6 }).map((_, i) => (
-                    <MenuItem key={i} disabled>
-                      <Skeleton variant="text" width={260} height={22} />
-                    </MenuItem>
-                  ))
-                ) : contacts.length ? (
-                  contacts.map((c) => {
-                    const label =
+              />
+
+              {/* Contacts full width */}
+              <Box sx={{ gridColumn: { xs: "1 / -1", md: "1 / -1" } }}>
+                <Autocomplete
+                  multiple
+                  options={contacts}
+                  value={selectedContacts}
+                  onChange={(_, val) => {
+                    setSelectedContacts(val);
+                    setCampaignId("");
+                  }}
+                  loading={loadingContacts}
+                  disabled={!businessId}
+                  isOptionEqualToValue={(a, b) => String(a?.id) === String(b?.id)}
+                  // ✅ search label: name + phone
+                  getOptionLabel={(c) => {
+                    const name =
                       c?.name ||
                       [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
-                      c?.phone ||
-                      `Contact #${c?.id}`;
-                    const sub = c?.phone || c?.mobile || c?.email || "";
+                      "Unknown";
+                    const phone = c?.phone || c?.mobile || "";
+                    return phone ? `${name} (${phone})` : name;
+                  }}
+                  // ✅ dropdown UI: 2 lines
+                  renderOption={(props, c) => {
+                    const name =
+                      c?.name ||
+                      [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
+                      "Unknown";
+                    const phone = c?.phone || c?.mobile || "-";
                     return (
-                      <MenuItem key={c?.id} value={String(c?.id)}>
+                      <li {...props} key={c?.id}>
                         <Box sx={{ display: "flex", flexDirection: "column" }}>
-                          <Typography sx={{ fontSize: 14 }}>{label}</Typography>
-                          {!!sub && (
-                            <Typography sx={{ fontSize: 12, opacity: 0.7, mt: 0.2 }}>
-                              {sub}
-                            </Typography>
-                          )}
+                          <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{name}</Typography>
+                          <Typography sx={{ fontSize: 12, opacity: 0.7 }}>{phone}</Typography>
                         </Box>
-                      </MenuItem>
+                      </li>
                     );
-                  })
-                ) : (
-                  <MenuItem value="" disabled>
-                    No contacts found
-                  </MenuItem>
-                )}
-              </Select>
-            </FormControl>
+                  }}
+                  // ✅ selected chips: name + phone
+                  renderTags={(value, getTagProps) =>
+                    value.map((c, index) => {
+                      const name =
+                        c?.name ||
+                        [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
+                        "Unknown";
+                      const phone = c?.phone || c?.mobile || "";
+                      const label = phone ? `${name} • ${phone}` : name;
+
+                      return (
+                        <Chip
+                          {...getTagProps({ index })}
+                          key={c?.id}
+                          label={label}
+                          sx={{ bgcolor: "rgba(16,24,40,0.06)" }}
+                        />
+                      );
+                    })
+                  }
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Select Contacts"
+                      placeholder="Type to search contacts..."
+                      InputProps={{
+                        ...params.InputProps,
+                        startAdornment: (
+                          <>
+                            <PeopleAltIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
+                            {params.InputProps.startAdornment}
+                          </>
+                        ),
+                        endAdornment: (
+                          <>
+                            {loadingContacts ? <CircularProgress size={18} /> : null}
+                            {params.InputProps.endAdornment}
+                          </>
+                        ),
+                      }}
+                    />
+                  )}
+                />
+
+              </Box>
+            </Box>
+
+            <Divider sx={{ my: 2.5 }} />
 
             <Stack
               direction={{ xs: "column", md: "row" }}
               spacing={2}
-              justifyContent="space-between"
               alignItems={{ xs: "stretch", md: "center" }}
-              sx={{ mt: 3 }}
+              justifyContent="space-between"
             >
-              {/* Summary */}
               <Box
                 sx={{
-                  p: 2,
-                  borderRadius: 3,
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  background: "rgba(255,255,255,0.04)",
                   flex: 1,
+                  p: 2,
+                  borderRadius: 4,
+                  border: "1px solid rgba(16,24,40,0.08)",
+                  bgcolor: "rgba(16,24,40,0.02)",
                 }}
               >
-                <Typography sx={{ color: "#fff", fontWeight: 700, mb: 0.5 }}>
+                <Typography sx={{ fontWeight: 900, color: "#101828", mb: 0.5 }}>
                   Summary
                 </Typography>
-                <Typography sx={{ color: "rgba(255,255,255,0.75)", fontSize: 13 }}>
-                  Business: <b style={{ color: "#fff" }}>{selectedBusiness?.name || "-"}</b>
+                <Typography sx={{ fontSize: 13, color: "rgba(16,24,40,0.75)" }}>
+                  Business: <b>{selectedBusiness?.name || "-"}</b>
                   <br />
-                  Template:{" "}
-                  <b style={{ color: "#fff" }}>
-                    {selectedTemplate?.name || (templateId ? `#${templateId}` : "-")}
-                  </b>
+                  Account: <b>{selectedAccount?.phoneNumber || selectedAccount?.name || "-"}</b>
                   <br />
-                  Contacts Selected:{" "}
-                  <b style={{ color: "#fff" }}>{selectedContactIds.length}</b>
+                  Template: <b>{selectedTemplate?.name || "-"}</b>
+                  <br />
+                  Contacts Selected: <b>{selectedContacts.length}</b>
+                  <br />
+                  Draft Campaign ID: <b>{campaignId || "-"}</b>
                 </Typography>
               </Box>
 
-              {/* Send Button */}
-              <Button
-                variant="contained"
-                size="large"
-                startIcon={sending ? <CircularProgress size={18} /> : <SendIcon />}
-                disabled={!isValid}
-                onClick={onSend}
-                sx={{
-                  height: 52,
-                  px: 3,
-                  borderRadius: 3,
-                  fontWeight: 800,
-                  textTransform: "none",
-                  background:
-                    "linear-gradient(90deg, rgba(37,211,102,1), rgba(0,200,255,1))",
-                  boxShadow: "0 14px 40px rgba(37,211,102,0.22)",
-                  "&:hover": {
-                    filter: "brightness(1.05)",
-                    boxShadow: "0 16px 46px rgba(37,211,102,0.28)",
-                  },
-                  "&.Mui-disabled": {
-                    background: "rgba(255,255,255,0.12)",
-                    color: "rgba(255,255,255,0.35)",
-                  },
-                }}
-              >
-                {sending ? "Sending..." : "Send Campaign"}
-              </Button>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.2}>
+                <Button
+                  variant="contained"
+                  startIcon={creating ? <CircularProgress size={18} /> : <AddCircleOutlineIcon />}
+                  disabled={!canCreate}
+                  onClick={onCreate}
+                  sx={{
+                    height: 46,
+                    px: 2.8,
+                    borderRadius: 999,
+                    fontWeight: 900,
+                    textTransform: "none",
+                    bgcolor: "#3d4a64",
+                    "&:hover": { bgcolor: "#d7dce6" },
+                  }}
+                >
+                  {creating ? "Creating..." : "Create Campaign"}
+                </Button>
+
+                <Button
+                  variant="contained"
+                  startIcon={sending ? <CircularProgress size={18} /> : <SendIcon />}
+                  disabled={!canSend}
+                  onClick={onSend}
+                  sx={{
+                    height: 46,
+                    px: 2.8,
+                    borderRadius: 999,
+                    fontWeight: 900,
+                    textTransform: "none",
+                    bgcolor: "#22c55e",
+                    "&:hover": { bgcolor: "#16a34a" },
+                    "&.Mui-disabled": {
+                      bgcolor: "rgba(16,24,40,0.10)",
+                      color: "rgba(16,24,40,0.35)",
+                    },
+                  }}
+                >
+                  {sending ? "Sending..." : "Send Campaign"}
+                </Button>
+              </Stack>
             </Stack>
 
-            <Typography sx={{ mt: 2, fontSize: 12, color: "rgba(255,255,255,0.6)" }}>
+            <Typography sx={{ mt: 2, fontSize: 12, color: "rgba(16,24,40,0.55)" }}>
               Templates list shows only <b>APPROVED</b> templates.
             </Typography>
           </CardContent>
         </Card>
-      </Box>
-    </Box>
+      </DialogContent>
+    </Dialog>
   );
 }
-
-const darkFieldSx = {
-  "& .MuiInputLabel-root": { color: "rgba(255,255,255,0.75)" },
-  "& .MuiInputLabel-root.Mui-focused": { color: "#fff" },
-  "& .MuiOutlinedInput-root": {
-    color: "#fff",
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 3,
-    "& fieldset": { borderColor: "rgba(255,255,255,0.18)" },
-    "&:hover fieldset": { borderColor: "rgba(255,255,255,0.30)" },
-    "&.Mui-focused fieldset": { borderColor: "rgba(0,200,255,0.70)" },
-  },
-  "& .MuiSvgIcon-root": { color: "rgba(255,255,255,0.65)" },
-};

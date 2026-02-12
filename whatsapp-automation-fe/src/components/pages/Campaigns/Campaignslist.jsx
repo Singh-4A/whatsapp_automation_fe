@@ -1,0 +1,679 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Box,
+  Card,
+  CardContent,
+  Typography,
+  Stack,
+  Avatar,
+  TextField,
+  InputAdornment,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Button,
+  Chip,
+  IconButton,
+  Tooltip,
+  ToggleButton,
+  ToggleButtonGroup,
+  Table,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableBody,
+  TableContainer,
+  Paper,
+  Pagination,
+  Skeleton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Divider,
+} from "@mui/material";
+
+import CampaignIcon from "@mui/icons-material/Campaign";
+import SearchIcon from "@mui/icons-material/Search";
+import AddIcon from "@mui/icons-material/Add";
+import GridViewIcon from "@mui/icons-material/GridView";
+import TableRowsIcon from "@mui/icons-material/TableRows";
+import SettingsIcon from "@mui/icons-material/Settings";
+import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import DeleteIcon from "@mui/icons-material/Delete";
+
+import CampaignsSkeleton from "./CampaignsSkeleton";
+
+import WhatsAppCampaignModal from "./WhatsAppCampaignForm";
+import { configureCampaign ,getAllCampaigns,runCampaign,deleteCampaign} from "../../api/campaignApi";
+
+const STATUS_OPTIONS = ["", "DRAFT", "SCHEDULED", "SENT", "FAILED"];
+
+const statusChipSx = (status) => {
+  if (status === "SENT")
+    return { bgcolor: "rgba(46, 125, 50, 0.12)", color: "#2e7d32" };
+  if (status === "FAILED")
+    return { bgcolor: "rgba(211, 47, 47, 0.12)", color: "#d32f2f" };
+  if (status === "SCHEDULED")
+    return { bgcolor: "rgba(2, 136, 209, 0.12)", color: "#0288d1" };
+  return { bgcolor: "rgba(251, 140, 0, 0.12)", color: "#fb8c00" };
+};
+
+const fmtDate = (iso) => {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return "—";
+  }
+};
+
+const safeNum = (n) => (Number.isFinite(Number(n)) ? Number(n) : 0);
+
+export default function CampaignsList() {
+  const [view, setView] = useState("grid");
+
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [limit] = useState(9);
+
+  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState([]);
+  const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
+
+  const [open, setOpen] = useState(false);
+  const handleClose = () => setOpen(false);
+
+  // search debounce
+  const [searchValue, setSearchValue] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQ(searchValue), 350);
+    return () => clearTimeout(t);
+  }, [searchValue]);
+
+  // configure modal
+  const [openCfg, setOpenCfg] = useState(false);
+  const [cfgRow, setCfgRow] = useState(null);
+  const [cfgName, setCfgName] = useState("");
+  const [cfgStatus, setCfgStatus] = useState("DRAFT");
+  const [cfgScheduledAt, setCfgScheduledAt] = useState("");
+  const [savingCfg, setSavingCfg] = useState(false);
+
+  // running
+  const [runningId, setRunningId] = useState("");
+
+  // ✅ delete confirm
+  const [openDel, setOpenDel] = useState(false);
+  const [delRow, setDelRow] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const total = meta?.total || 0;
+  const totalPages = Math.max(meta?.totalPages || 1, 1);
+
+  const headerRightCount = useMemo(() => `${total} campaigns`, [total]);
+
+  const fetchData = async ({ p = page, s = status, query = q } = {}) => {
+    try {
+      setLoading(true);
+      const data = await getAllCampaigns({
+        page: p,
+        limit: view === "table" ? 10 : limit,
+        q: query,
+        status: s,
+      });
+      const list = Array.isArray(data?.data) ? data.data : [];
+      setRows(list);
+      setMeta(data?.meta || { total: list.length, totalPages: 1 });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setPage(1);
+    fetchData({ p: 1, s: status, query: q });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, status, view]);
+
+  useEffect(() => {
+    fetchData({ p: page, s: status, query: q });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
+
+  const openConfigure = (row) => {
+    setCfgRow(row);
+    setCfgName(row?.name || "");
+    setCfgStatus(row?.status || "DRAFT");
+    setCfgScheduledAt(row?.scheduledAt ? toDatetimeLocal(row.scheduledAt) : "");
+    setOpenCfg(true);
+  };
+
+  const saveConfigure = async () => {
+    if (!cfgRow?.id) return;
+    try {
+      setSavingCfg(true);
+
+      await configureCampaign(cfgRow.id, {
+        name: cfgName,
+        status: cfgStatus,
+        scheduledAt: cfgScheduledAt
+          ? new Date(cfgScheduledAt).toISOString()
+          : null,
+      });
+
+      setOpenCfg(false);
+      await fetchData({ p: page, s: status, query: q });
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setSavingCfg(false);
+    }
+  };
+
+  const runNow = async (row) => {
+    if (!row?.id) return;
+    try {
+      setRunningId(row.id);
+      await runCampaign(row.id, { sendToAll: true, contactIds: [] });
+      await fetchData({ p: page, s: status, query: q });
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setRunningId("");
+    }
+  };
+
+  // ✅ DELETE flow
+  const askDelete = (row) => {
+    setDelRow(row);
+    setOpenDel(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!delRow?.id) return;
+    try {
+      setDeleting(true);
+      await deleteCampaign(delRow.id);
+      setOpenDel(false);
+      setDelRow(null);
+
+      // if last item deleted on page, move back page if needed
+      const willBeEmpty = rows.length === 1 && page > 1;
+      const nextPage = willBeEmpty ? page - 1 : page;
+      if (willBeEmpty) setPage(nextPage);
+
+      await fetchData({ p: nextPage, s: status, query: q });
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const CountsInline = ({ c, loading }) => {
+    const t = safeNum(c?.totalContacts);
+    const s = safeNum(c?.sentCount);
+    const d = safeNum(c?.deliveredCount);
+    const r = safeNum(c?.readCount);
+    const f = safeNum(c?.failedCount);
+
+    if (loading) return <Skeleton width={220} />;
+
+    return (
+      <Stack direction="row" spacing={0.8} flexWrap="wrap">
+        <Chip size="small" label={`Total: ${t}`} sx={{ bgcolor: "rgba(0,0,0,0.06)", fontWeight: 800 }} />
+        <Chip size="small" label={`Sent: ${s}`} sx={{ bgcolor: "rgba(46,125,50,0.12)", color: "#2e7d32", fontWeight: 800 }} />
+        <Chip size="small" label={`Del: ${d}`} sx={{ bgcolor: "rgba(2,136,209,0.12)", color: "#0288d1", fontWeight: 800 }} />
+        <Chip size="small" label={`Read: ${r}`} sx={{ bgcolor: "rgba(156,39,176,0.12)", color: "#7b1fa2", fontWeight: 800 }} />
+        <Chip size="small" label={`Fail: ${f}`} sx={{ bgcolor: "rgba(211,47,47,0.12)", color: "#d32f2f", fontWeight: 800 }} />
+      </Stack>
+    );
+  };
+
+  if (loading && rows.length === 0) return <CampaignsSkeleton />;
+
+  return (
+    <Box sx={{ p: { xs: 2, md: 3 }, background: "#f6f8fb", minHeight: "100vh" }}>
+      {/* Header */}
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <Avatar sx={{ bgcolor: "rgba(32, 193, 142, 0.18)", color: "#20c18e" }}>
+            <CampaignIcon />
+          </Avatar>
+          <Box>
+            <Typography variant="h5" sx={{ fontWeight: 800 }}>
+              Campaigns
+            </Typography>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              List of all campaigns from API
+            </Typography>
+          </Box>
+        </Stack>
+
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            sx={{
+              borderRadius: 2,
+              bgcolor: "#20c18e",
+              "&:hover": { bgcolor: "#18a97c" },
+              textTransform: "none",
+              fontWeight: 700,
+            }}
+            onClick={() => setOpen(true)}
+          >
+            Create Campaign
+          </Button>
+
+          <ToggleButtonGroup
+            exclusive
+            value={view}
+            onChange={(_, v) => v && setView(v)}
+            sx={{ "& .MuiToggleButton-root": { borderRadius: 2, px: 1.2 } }}
+          >
+            <ToggleButton value="grid">
+              <GridViewIcon fontSize="small" />
+            </ToggleButton>
+            <ToggleButton value="table">
+              <TableRowsIcon fontSize="small" />
+            </ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+      </Stack>
+
+      {/* Filters */}
+      <Card sx={{ borderRadius: 3, mb: 2 }}>
+        <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "2fr 1fr 220px" },
+              gap: 2,
+              alignItems: "center",
+            }}
+          >
+            <TextField
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+              placeholder="Search by campaign / template / business..."
+              fullWidth
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ color: "text.secondary" }} />
+                  </InputAdornment>
+                ),
+              }}
+            />
+
+            <FormControl fullWidth>
+              <InputLabel id="status-label">All status</InputLabel>
+              <Select
+                labelId="status-label"
+                label="All status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                {STATUS_OPTIONS?.map((s) => (
+                  <MenuItem key={s || "ALL"} value={s}>
+                    {s ? s : "All status"}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <Box
+              sx={{
+                height: 44,
+                borderRadius: 999,
+                bgcolor: "#eef1f4",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: 800,
+              }}
+            >
+              {loading ? <Skeleton width={90} /> : headerRightCount}
+            </Box>
+          </Box>
+        </CardContent>
+      </Card>
+
+      {/* GRID */}
+      {view === "grid" ? (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
+            gap: 2,
+          }}
+        >
+          {(loading ? Array.from({ length: 9 }) : rows).map((c, idx) => (
+            <Card key={c?.id || idx} sx={{ borderRadius: 3 }}>
+              <CardContent sx={{ p: 2 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                  <Typography sx={{ fontWeight: 800, pr: 1 }} noWrap>
+                    {loading ? <Skeleton width={160} /> : c?.name || "—"}
+                  </Typography>
+                  {loading ? (
+                    <Skeleton width={84} height={26} />
+                  ) : (
+                    <Chip
+                      size="small"
+                      label={c?.status || "DRAFT"}
+                      sx={{ borderRadius: 999, fontWeight: 800, ...statusChipSx(c?.status) }}
+                    />
+                  )}
+                </Stack>
+
+                <Stack direction="row" spacing={1} sx={{ mt: 1 }} flexWrap="wrap">
+                  {loading ? (
+                    <>
+                      <Skeleton width={110} height={24} />
+                      <Skeleton width={110} height={24} />
+                    </>
+                  ) : (
+                    <>
+                      <Chip
+                        size="small"
+                        label={c?.business?.name || "Business"}
+                        sx={{ bgcolor: "rgba(0,0,0,0.06)", fontWeight: 700 }}
+                      />
+                      <Chip
+                        size="small"
+                        label={c?.template?.name || "Template"}
+                        sx={{ bgcolor: "rgba(0,0,0,0.06)", fontWeight: 700 }}
+                      />
+                    </>
+                  )}
+                </Stack>
+
+                {/* ✅ COUNTS in CARD */}
+                <Box sx={{ mt: 1.2 }}>
+                  <CountsInline c={c} loading={loading} />
+                </Box>
+
+                <Box sx={{ mt: 1.5, borderTop: "1px solid #eee", pt: 1.2 }}>
+                  <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 700 }}>
+                    Created: {loading ? <Skeleton width={160} /> : fmtDate(c?.createdAt)}
+                  </Typography>
+                  <Typography sx={{ mt: 0.3, fontSize: 12, color: "text.secondary", fontWeight: 700 }}>
+                    Scheduled: {loading ? <Skeleton width={160} /> : fmtDate(c?.scheduledAt)}
+                  </Typography>
+                </Box>
+
+                {/* ✅ Actions: View + Configure + Run + Delete */}
+                <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1.2 }}>
+                  <Tooltip title="View">
+                    <span>
+                      <IconButton size="small" disabled={loading} onClick={() => console.log("view", c?.id)}>
+                        <VisibilityIcon fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+
+                  <Tooltip title="Configure">
+                    <span>
+                      <IconButton size="small" disabled={loading} onClick={() => openConfigure(c)}>
+                        <SettingsIcon fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+
+                  <Tooltip title="Run Now">
+                    <span>
+                      <IconButton
+                        size="small"
+                        disabled={loading || runningId === c?.id}
+                        onClick={() => runNow(c)}
+                        sx={{
+                          bgcolor: "rgba(32, 193, 142, 0.12)",
+                          border: "1px solid rgba(32, 193, 142, 0.25)",
+                          "&:hover": { bgcolor: "rgba(32, 193, 142, 0.18)" },
+                        }}
+                      >
+                        <PlayArrowIcon fontSize="small" sx={{ color: "#18a97c" }} />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+
+                  <Tooltip title="Delete">
+                    <span>
+                      <IconButton
+                        size="small"
+                        disabled={loading || deleting}
+                        onClick={() => askDelete(c)}
+                        sx={{
+                          bgcolor: "rgba(211,47,47,0.10)",
+                          border: "1px solid rgba(211,47,47,0.22)",
+                          "&:hover": { bgcolor: "rgba(211,47,47,0.16)" },
+                        }}
+                      >
+                        <DeleteIcon fontSize="small" sx={{ color: "#d32f2f" }} />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </Stack>
+              </CardContent>
+            </Card>
+          ))}
+        </Box>
+      ) : (
+        /* TABLE */
+        <TableContainer component={Paper} sx={{ borderRadius: 3, overflow: "hidden" }}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ fontWeight: 800 }}>Name</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Business</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Template</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Status</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Counts</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Scheduled</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Created</TableCell>
+                <TableCell sx={{ fontWeight: 800 }} align="right">
+                  Actions
+                </TableCell>
+              </TableRow>
+            </TableHead>
+
+            <TableBody>
+              {(loading ? Array.from({ length: 10 }) : rows).map((c, idx) => (
+                <TableRow key={c?.id || idx} hover>
+                  <TableCell sx={{ fontWeight: 700 }}>
+                    {loading ? <Skeleton width={180} /> : c?.name || "—"}
+                  </TableCell>
+                  <TableCell>{loading ? <Skeleton width={140} /> : c?.business?.name || "—"}</TableCell>
+                  <TableCell>{loading ? <Skeleton width={140} /> : c?.template?.name || "—"}</TableCell>
+                  <TableCell>
+                    {loading ? (
+                      <Skeleton width={90} height={26} />
+                    ) : (
+                      <Chip
+                        size="small"
+                        label={c?.status || "DRAFT"}
+                        sx={{ borderRadius: 999, fontWeight: 800, ...statusChipSx(c?.status) }}
+                      />
+                    )}
+                  </TableCell>
+
+                  {/* ✅ COUNTS in TABLE */}
+                  <TableCell>
+                    <CountsInline c={c} loading={loading} />
+                  </TableCell>
+
+                  <TableCell>{loading ? <Skeleton width={180} /> : fmtDate(c?.scheduledAt)}</TableCell>
+                  <TableCell>{loading ? <Skeleton width={180} /> : fmtDate(c?.createdAt)}</TableCell>
+
+                  <TableCell align="right">
+                    <Stack direction="row" spacing={1} justifyContent="flex-end">
+                      <Tooltip title="View">
+                        <span>
+                          <IconButton size="small" disabled={loading} onClick={() => console.log("view", c?.id)}>
+                            <VisibilityIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+
+                      <Tooltip title="Configure">
+                        <span>
+                          <IconButton size="small" disabled={loading} onClick={() => openConfigure(c)}>
+                            <SettingsIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+
+                      <Tooltip title="Run Now">
+                        <span>
+                          <IconButton size="small" disabled={loading || runningId === c?.id} onClick={() => runNow(c)}>
+                            <PlayArrowIcon fontSize="small" sx={{ color: "#18a97c" }} />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+
+                      <Tooltip title="Delete">
+                        <span>
+                          <IconButton
+                            size="small"
+                            disabled={loading || deleting}
+                            onClick={() => askDelete(c)}
+                            sx={{ color: "#d32f2f" }}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    </Stack>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      )}
+
+      {/* Pagination */}
+      <Stack direction="row" justifyContent="center" sx={{ mt: 3 }}>
+        <Pagination
+          count={totalPages}
+          page={page}
+          onChange={(_, p) => setPage(p)}
+          shape="rounded"
+          color="primary"
+        />
+      </Stack>
+
+      {/* ✅ Create Modal */}
+      <WhatsAppCampaignModal open={open} onClose={handleClose} />
+
+      {/* ✅ Configure Modal */}
+      <Dialog open={openCfg} onClose={() => setOpenCfg(false)} fullWidth maxWidth="sm">
+        <DialogTitle sx={{ fontWeight: 900 }}>Configure Campaign</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              label="Campaign Name"
+              value={cfgName}
+              onChange={(e) => setCfgName(e.target.value)}
+              fullWidth
+            />
+            <FormControl fullWidth>
+              <InputLabel id="cfg-status">Status</InputLabel>
+              <Select
+                labelId="cfg-status"
+                label="Status"
+                value={cfgStatus}
+                onChange={(e) => setCfgStatus(e.target.value)}
+              >
+                {["DRAFT", "SCHEDULED", "SENT", "FAILED"].map((s) => (
+                  <MenuItem key={s} value={s}>
+                    {s}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <TextField
+              label="Scheduled At"
+              type="datetime-local"
+              value={cfgScheduledAt}
+              onChange={(e) => setCfgScheduledAt(e.target.value)}
+              InputLabelProps={{ shrink: true }}
+              fullWidth
+            />
+            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+              Business: <b>{cfgRow?.business?.name || "-"}</b> • Template:{" "}
+              <b>{cfgRow?.template?.name || "-"}</b>
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setOpenCfg(false)} sx={{ textTransform: "none" }}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={saveConfigure}
+            disabled={savingCfg}
+            sx={{
+              textTransform: "none",
+              fontWeight: 800,
+              bgcolor: "#20c18e",
+              "&:hover": { bgcolor: "#18a97c" },
+            }}
+          >
+            {savingCfg ? "Saving..." : "Save"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ✅ Delete Confirm Dialog */}
+      <Dialog open={openDel} onClose={() => (!deleting ? setOpenDel(false) : null)} fullWidth maxWidth="xs">
+        <DialogTitle sx={{ fontWeight: 900 }}>Delete Campaign</DialogTitle>
+        <DialogContent sx={{ pt: 1.5 }}>
+          <Typography sx={{ fontWeight: 700 }}>
+            Are you sure you want to delete{" "}
+            <span style={{ color: "#d32f2f" }}>{delRow?.name || "this campaign"}</span>?
+          </Typography>
+          <Divider sx={{ my: 1.5 }} />
+          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+            This action cannot be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button disabled={deleting} onClick={() => setOpenDel(false)} sx={{ textTransform: "none" }}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            disabled={deleting}
+            onClick={confirmDelete}
+            sx={{
+              textTransform: "none",
+              fontWeight: 900,
+              bgcolor: "#d32f2f",
+              "&:hover": { bgcolor: "#b71c1c" },
+            }}
+          >
+            {deleting ? "Deleting..." : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+}
+
+function toDatetimeLocal(iso) {
+  try {
+    const d = new Date(iso);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+      d.getHours()
+    )}:${pad(d.getMinutes())}`;
+  } catch {
+    return "";
+  }
+}
