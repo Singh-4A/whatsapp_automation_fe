@@ -2,373 +2,508 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Box,
-  Button,
   Card,
   CardContent,
-  Chip,
-  Divider,
-  Grid,
-  Stack,
   Typography,
+  Stack,
+  Avatar,
   TextField,
+  InputAdornment,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  Button,
+  Chip,
   IconButton,
+  Tooltip,
   Pagination,
+  Skeleton,
+  Divider,
+  ToggleButton,
+  ToggleButtonGroup,
+  Table,
+  TableHead,
+  TableRow,
+  TableCell,
+  TableBody,
+  TableContainer,
+  Paper,
 } from "@mui/material";
 
-import AddRoundedIcon from "@mui/icons-material/AddRounded";
-import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import BusinessIcon from "@mui/icons-material/Business";
+import SearchIcon from "@mui/icons-material/Search";
+import AddIcon from "@mui/icons-material/Add";
+import VisibilityIcon from "@mui/icons-material/Visibility";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
 import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
-import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import StarRoundedIcon from "@mui/icons-material/StarRounded";
+import GridViewIcon from "@mui/icons-material/GridView";
+import TableRowsIcon from "@mui/icons-material/TableRows";
 
 import { getBusinesses } from "../../api/bussines.api";
 import BusinessCreateModal from "./BusinessCreateModal";
 
+const VERIFIED_OPTIONS = ["", "VERIFIED", "NOT_VERIFIED"];
+
 export default function BusinessList() {
   const navigate = useNavigate();
 
-  // ✅ Pagination
-  const [page, setPage] = useState(1);
-  const limit = 10;
-  const [q, setQ] = useState("");
+  // ✅ toggle view like campaigns
+  const [view, setView] = useState("grid"); // "grid" | "table"
 
-  // ✅ Data
+  // ✅ filters
+  const [q, setQ] = useState("");
+  const [verifiedFilter, setVerifiedFilter] = useState("");
+  const [page, setPage] = useState(1);
+
+  // limits
+  const gridLimit = 9;
+  const tableLimit = 10;
+
+  // ✅ data
   const [loading, setLoading] = useState(true);
   const [businesses, setBusinesses] = useState([]);
-  const [meta, setMeta] = useState({
-    page: 1,
-    limit: 10,
-    total: 0,
-    totalPages: 1,
-    hasNext: false,
-    hasPrev: false,
-  });
+  const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
 
-  // ✅ Modal
+  // ✅ create modal
   const [openCreate, setOpenCreate] = useState(false);
 
-  // ✅ Active business id (optional: backend se aayega future me)
+  // ✅ active business local
   const [activeBusinessId, setActiveBusinessId] = useState("");
 
-  const fetchAll = async (opts = {}) => {
-    const nextPage = opts.page ?? page;
-    const nextQ = opts.q ?? q;
-
-    try {
-      setLoading(true);
-
-      const listRes = await getBusinesses({ page: nextPage, limit, q: nextQ });
-
-      const listRows = listRes?.data ?? [];
-      const m = listRes?.meta ?? {};
-
-      setBusinesses(Array.isArray(listRows) ? listRows : []);
-
-      setMeta({
-        page: m.page ?? nextPage,
-        limit: m.limit ?? limit,
-        total: m.total ?? 0,
-        totalPages: m.totalPages ?? 1,
-        hasNext: Boolean(m.hasNext),
-        hasPrev: Boolean(m.hasPrev),
-      });
-
-      // ✅ optional: set default active business if empty
-      // (if you don't want auto active, remove this block)
-      if (!activeBusinessId && Array.isArray(listRows) && listRows.length > 0) {
-        setActiveBusinessId(listRows[0].id);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // ✅ debounce search (Campaigns style)
+  const [searchValue, setSearchValue] = useState("");
   useEffect(() => {
-    fetchAll({ page, q });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
+    const t = setTimeout(() => setQ(searchValue), 350);
+    return () => clearTimeout(t);
+  }, [searchValue]);
 
   const activeBusiness = useMemo(
     () => businesses.find((b) => b.id === activeBusinessId) || null,
     [businesses, activeBusinessId]
   );
 
-  const handleSearch = () => {
-    setPage(1);
-    fetchAll({ page: 1, q });
+  const headerRightCount = useMemo(
+    () => `${meta?.total || 0} businesses`,
+    [meta?.total]
+  );
+
+  const verifiedChip = (v) => {
+    if (v)
+      return {
+        bgcolor: "rgba(46,125,50,0.12)",
+        color: "#2e7d32",
+      };
+    return {
+      bgcolor: "rgba(148,163,184,0.18)",
+      color: "#334155",
+    };
   };
 
-  const handleReset = () => {
-    setQ("");
-    setPage(1);
-    fetchAll({ page: 1, q: "" });
+  const fetchAll = async ({ p = page, query = q, vf = verifiedFilter } = {}) => {
+    try {
+      setLoading(true);
+
+      const verified =
+        vf === "VERIFIED" ? true : vf === "NOT_VERIFIED" ? false : undefined;
+
+      const limit = view === "table" ? tableLimit : gridLimit;
+
+      const res = await getBusinesses({
+        page: p,
+        limit,
+        q: query,
+        ...(verified !== undefined ? { verified } : {}),
+      });
+
+      const list = Array.isArray(res?.data) ? res.data : [];
+      const m = res?.meta || {};
+
+      setBusinesses(list);
+      setMeta({
+        total: m.total ?? list.length,
+        totalPages: m.totalPages ?? 1,
+      });
+
+      if (!activeBusinessId && list.length > 0) setActiveBusinessId(list[0].id);
+    } finally {
+      setLoading(false);
+    }
   };
+
+  // when filters/view change => reset page + refetch
+  useEffect(() => {
+    setPage(1);
+    fetchAll({ p: 1, query: q, vf: verifiedFilter });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, verifiedFilter, view]);
+
+  // when page changes
+  useEffect(() => {
+    fetchAll({ p: page, query: q, vf: verifiedFilter });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{ p: { xs: 2, md: 3 }, background: "#f6f8fb", minHeight: "100vh" }}>
       {/* Header */}
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          mb: 2,
-        }}
-      >
-        <Box>
-          <Typography sx={{ fontSize: 22, fontWeight: 900, color: "#0f172a" }}>
-            Businesses
-          </Typography>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <Avatar sx={{ bgcolor: "rgba(32, 193, 142, 0.18)", color: "#20c18e" }}>
+            <BusinessIcon />
+          </Avatar>
 
-          {activeBusiness ? (
-            <Typography sx={{ mt: 0.5, color: "#64748b", fontSize: 13 }}>
-              Active: <b>{activeBusiness.name}</b>
-            </Typography>
-          ) : (
-            <Typography sx={{ mt: 0.5, color: "#64748b", fontSize: 13 }}>
-              No active business selected
-            </Typography>
-          )}
-        </Box>
-
-        <Button
-          variant="contained"
-          startIcon={<AddRoundedIcon />}
-          onClick={() => setOpenCreate(true)}
-          sx={{
-            borderRadius: "14px",
-            px: 2,
-            py: 1.1,
-            textTransform: "none",
-            fontWeight: 800,
-          }}
-        >
-          Add Business
-        </Button>
-      </Box>
-
-      {/* Search */}
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 2 }}>
-        <TextField
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search business by name / phone / email"
-          size="small"
-          fullWidth
-          onKeyDown={(e) => {
-            if (e.key === "Enter") handleSearch();
-          }}
-        />
-
-        <Button
-          variant="outlined"
-          startIcon={<SearchRoundedIcon />}
-          onClick={handleSearch}
-          sx={{
-            borderRadius: "14px",
-            textTransform: "none",
-            fontWeight: 800,
-            px: 2,
-          }}
-        >
-          Search
-        </Button>
-
-        <IconButton
-          onClick={handleReset}
-          sx={{ borderRadius: "14px", border: "1px solid #E5E7EB" }}
-          title="Reset"
-        >
-          <RefreshRoundedIcon />
-        </IconButton>
-      </Box>
-
-      <Divider sx={{ mb: 2 }} />
-
-      {/* Body */}
-      {loading ? (
-        <Typography sx={{ color: "#64748b" }}>Loading businesses...</Typography>
-      ) : businesses.length === 0 ? (
-        <Card sx={{ borderRadius: "18px" }}>
-          <CardContent>
-            <Typography sx={{ fontWeight: 900, color: "#0f172a" }}>
-              No Businesses Found
-            </Typography>
-            <Typography sx={{ color: "#64748b", mt: 0.5 }}>
-              Create your first business to start using WhatsApp automation.
+          <Box>
+            <Typography variant="h5" sx={{ fontWeight: 800 }}>
+              Businesses
             </Typography>
 
-            <Button
-              variant="contained"
-              startIcon={<AddRoundedIcon />}
-              onClick={() => setOpenCreate(true)}
+            {activeBusiness ? (
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                Active: <b>{activeBusiness.name}</b>
+              </Typography>
+            ) : (
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                No active business selected
+              </Typography>
+            )}
+          </Box>
+        </Stack>
+
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            sx={{
+              borderRadius: 2,
+              bgcolor: "#20c18e",
+              "&:hover": { bgcolor: "#18a97c" },
+              textTransform: "none",
+              fontWeight: 700,
+            }}
+            onClick={() => setOpenCreate(true)}
+          >
+            Add Business
+          </Button>
+
+          {/* ✅ Toggle grid/table like campaigns */}
+          <ToggleButtonGroup
+            exclusive
+            value={view}
+            onChange={(_, v) => v && setView(v)}
+            sx={{ "& .MuiToggleButton-root": { borderRadius: 2, px: 1.2 } }}
+          >
+            <ToggleButton value="grid">
+              <GridViewIcon fontSize="small" />
+            </ToggleButton>
+            <ToggleButton value="table">
+              <TableRowsIcon fontSize="small" />
+            </ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+      </Stack>
+
+      {/* Filters (Campaign style) */}
+      <Card sx={{ borderRadius: 3, mb: 2 }}>
+        <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "2fr 1fr 220px" },
+              gap: 2,
+              alignItems: "center",
+            }}
+          >
+            <TextField
+              value={searchValue}
+              onChange={(e) => setSearchValue(e.target.value)}
+              placeholder="Search by business / phone / email..."
+              fullWidth
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ color: "text.secondary" }} />
+                  </InputAdornment>
+                ),
+              }}
+            />
+
+            <FormControl fullWidth>
+              <InputLabel id="verified-label">All</InputLabel>
+              <Select
+                labelId="verified-label"
+                label="All"
+                value={verifiedFilter}
+                onChange={(e) => setVerifiedFilter(e.target.value)}
+              >
+                {VERIFIED_OPTIONS.map((v) => (
+                  <MenuItem key={v || "ALL"} value={v}>
+                    {v === "" ? "All" : v === "VERIFIED" ? "Verified" : "Not Verified"}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <Box
               sx={{
-                mt: 2,
-                borderRadius: "14px",
-                textTransform: "none",
+                height: 44,
+                borderRadius: 999,
+                bgcolor: "#eef1f4",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
                 fontWeight: 800,
               }}
             >
-              Create Business
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          <Grid container spacing={2}>
-            {businesses.map((b) => {
-              const isActive = b.id === activeBusinessId;
+              {loading ? <Skeleton width={90} /> : headerRightCount}
+            </Box>
+          </Box>
+        </CardContent>
+      </Card>
 
-              return (
-                <Grid item xs={12} md={6} lg={4} key={b.id}>
-                  <Card
-                    sx={{
-                      borderRadius: "18px",
-                      border: isActive
-                        ? "2px solid rgba(43, 179, 163, 0.55)"
-                        : "1px solid #E5E7EB",
-                      bgcolor: isActive ? "rgba(43, 179, 163, 0.06)" : "#fff",
-                      boxShadow: "none",
-                      transition: "transform 120ms ease",
-                      "&:hover": { transform: "translateY(-2px)" },
-                    }}
-                  >
-                    <CardContent>
-                      {/* Title + Badge */}
-                      <Stack
-                        direction="row"
-                        alignItems="center"
-                        justifyContent="space-between"
-                      >
-                        <Typography
-                          sx={{
-                            fontSize: 16,
-                            fontWeight: 900,
-                            color: "#0f172a",
-                          }}
-                        >
-                          {b.name || "—"}
+      {/* ✅ GRID VIEW */}
+      {view === "grid" ? (
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
+            gap: 2,
+          }}
+        >
+          {(loading ? Array.from({ length: gridLimit }) : businesses).map((b, idx) => {
+            const isActive = b?.id === activeBusinessId;
+
+            return (
+              <Card key={b?.id || idx} sx={{ borderRadius: 3 }}>
+                <CardContent sx={{ p: 2 }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                    <Typography sx={{ fontWeight: 900, pr: 1 }} noWrap>
+                      {loading ? <Skeleton width={180} /> : (b?.name || "—")}
+                    </Typography>
+
+                    {loading ? (
+                      <Skeleton width={70} height={26} />
+                    ) : isActive ? (
+                      <Chip
+                        size="small"
+                        icon={<StarRoundedIcon sx={{ fontSize: 16 }} />}
+                        label="Active"
+                        sx={{
+                          borderRadius: 999,
+                          fontWeight: 900,
+                          bgcolor: "rgba(32,193,142,0.14)",
+                          color: "#18a97c",
+                        }}
+                      />
+                    ) : null}
+                  </Stack>
+
+                  <Stack direction="row" spacing={1} sx={{ mt: 1 }} flexWrap="wrap">
+                    {loading ? (
+                      <Skeleton width={110} height={24} />
+                    ) : (
+                      <Chip
+                        size="small"
+                        label={b?.verified ? "Verified" : "Not Verified"}
+                        sx={{ borderRadius: 999, fontWeight: 900, ...verifiedChip(Boolean(b?.verified)) }}
+                      />
+                    )}
+                  </Stack>
+
+                  <Box sx={{ mt: 1.2 }}>
+                    <Stack spacing={0.9}>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <PhoneOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+                        <Typography sx={{ fontSize: 13, fontWeight: 800, color: "#334155" }}>
+                          {loading ? <Skeleton width={140} /> : (b?.phone || "—")}
                         </Typography>
-
-                        {isActive ? (
-                          <Chip
-                            label="Active"
-                            size="small"
-                            sx={{
-                              fontWeight: 900,
-                              borderRadius: "10px",
-                              bgcolor: "rgba(43, 179, 163, 0.18)",
-                            }}
-                          />
-                        ) : null}
                       </Stack>
 
-                      {/* Details */}
-                      <Stack spacing={1} sx={{ mt: 1.5 }}>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <PhoneOutlinedIcon sx={{ fontSize: 18, color: "#64748b" }} />
-                          <Typography
-                            sx={{ fontSize: 13, color: "#334155", fontWeight: 700 }}
-                          >
-                            {b.phone || "—"}
-                          </Typography>
-                        </Stack>
-
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <EmailOutlinedIcon sx={{ fontSize: 18, color: "#64748b" }} />
-                          <Typography
-                            sx={{ fontSize: 13, color: "#334155", fontWeight: 700 }}
-                          >
-                            {b.email || "—"}
-                          </Typography>
-                        </Stack>
-
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <CheckCircleRoundedIcon
-                            sx={{
-                              fontSize: 18,
-                              color: b.verified ? "primary.main" : "#94a3b8",
-                            }}
-                          />
-                          <Typography
-                            sx={{ fontSize: 13, color: "#334155", fontWeight: 800 }}
-                          >
-                            {b.verified ? "Verified" : "Not Verified"}
-                          </Typography>
-                        </Stack>
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <EmailOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+                        <Typography sx={{ fontSize: 13, fontWeight: 800, color: "#334155" }}>
+                          {loading ? <Skeleton width={200} /> : (b?.email || "—")}
+                        </Typography>
                       </Stack>
 
-                      {/* Actions */}
-                      <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-                        <Button
-                          fullWidth
-                          variant={isActive ? "outlined" : "contained"}
+                      <Stack direction="row" spacing={1} alignItems="center">
+                        <CheckCircleRoundedIcon
+                          sx={{ fontSize: 18, color: b?.verified ? "#2e7d32" : "#94a3b8" }}
+                        />
+                        <Typography sx={{ fontSize: 13, fontWeight: 900, color: "#334155" }}>
+                          {loading ? <Skeleton width={120} /> : (b?.verified ? "Verified business" : "Not verified")}
+                        </Typography>
+                      </Stack>
+                    </Stack>
+                  </Box>
+
+                  <Divider sx={{ my: 1.4 }} />
+
+                  <Stack direction="row" justifyContent="flex-end" spacing={1}>
+                    <Tooltip title="View">
+                      <span>
+                        <IconButton
+                          size="small"
+                          disabled={loading}
+                          onClick={() => navigate(`/business/${b.id}`)}
+                        >
+                          <VisibilityIcon fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+
+                    <Tooltip title={isActive ? "Active" : "Set Active"}>
+                      <span>
+                        <IconButton
+                          size="small"
+                          disabled={loading}
                           onClick={() => setActiveBusinessId(b.id)}
                           sx={{
-                            borderRadius: "14px",
-                            textTransform: "none",
-                            fontWeight: 900,
-                            py: 1.0,
+                            bgcolor: isActive ? "rgba(32,193,142,0.18)" : "rgba(32,193,142,0.12)",
+                            border: "1px solid rgba(32,193,142,0.24)",
+                            "&:hover": { bgcolor: "rgba(32,193,142,0.20)" },
                           }}
                         >
-                          {isActive ? "Active" : "Set Active"}
-                        </Button>
+                          <StarRoundedIcon fontSize="small" sx={{ color: "#18a97c" }} />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  </Stack>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </Box>
+      ) : (
+        /* ✅ TABLE VIEW */
+        <TableContainer component={Paper} sx={{ borderRadius: 3, overflow: "hidden" }}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell sx={{ fontWeight: 900 }}>Name</TableCell>
+                <TableCell sx={{ fontWeight: 900 }}>Phone</TableCell>
+                <TableCell sx={{ fontWeight: 900 }}>Email</TableCell>
+                <TableCell sx={{ fontWeight: 900 }}>Verified</TableCell>
+                <TableCell sx={{ fontWeight: 900 }}>Active</TableCell>
+                <TableCell sx={{ fontWeight: 900 }} align="right">
+                  Actions
+                </TableCell>
+              </TableRow>
+            </TableHead>
 
-                        <Button
-                          fullWidth
-                          variant="outlined"
-                          startIcon={<VisibilityOutlinedIcon />}
-                          onClick={() => navigate(`/business/${b.id}`)}
-                          sx={{
-                            borderRadius: "14px",
-                            textTransform: "none",
-                            fontWeight: 900,
-                            py: 1.0,
-                          }}
-                        >
-                          View
-                        </Button>
+            <TableBody>
+              {(loading ? Array.from({ length: tableLimit }) : businesses).map((b, idx) => {
+                const isActive = b?.id === activeBusinessId;
+
+                return (
+                  <TableRow key={b?.id || idx} hover>
+                    <TableCell sx={{ fontWeight: 800 }}>
+                      {loading ? <Skeleton width={180} /> : (b?.name || "—")}
+                    </TableCell>
+                    <TableCell>
+                      {loading ? <Skeleton width={140} /> : (b?.phone || "—")}
+                    </TableCell>
+                    <TableCell>
+                      {loading ? <Skeleton width={200} /> : (b?.email || "—")}
+                    </TableCell>
+                    <TableCell>
+                      {loading ? (
+                        <Skeleton width={90} height={26} />
+                      ) : (
+                        <Chip
+                          size="small"
+                          label={b?.verified ? "Verified" : "Not Verified"}
+                          sx={{ borderRadius: 999, fontWeight: 900, ...verifiedChip(Boolean(b?.verified)) }}
+                        />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {loading ? (
+                        <Skeleton width={70} height={26} />
+                      ) : (
+                        isActive ? (
+                          <Chip
+                            size="small"
+                            label="Active"
+                            sx={{
+                              borderRadius: 999,
+                              fontWeight: 900,
+                              bgcolor: "rgba(32,193,142,0.14)",
+                              color: "#18a97c",
+                            }}
+                          />
+                        ) : (
+                          <Chip
+                            size="small"
+                            label="—"
+                            sx={{ borderRadius: 999, fontWeight: 900, bgcolor: "rgba(0,0,0,0.06)" }}
+                          />
+                        )
+                      )}
+                    </TableCell>
+
+                    <TableCell align="right">
+                      <Stack direction="row" spacing={1} justifyContent="flex-end">
+                        <Tooltip title="View">
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={loading}
+                              onClick={() => navigate(`/business/${b.id}`)}
+                            >
+                              <VisibilityIcon fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+
+                        <Tooltip title={isActive ? "Active" : "Set Active"}>
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={loading}
+                              onClick={() => setActiveBusinessId(b.id)}
+                              sx={{
+                                bgcolor: isActive ? "rgba(32,193,142,0.18)" : "rgba(32,193,142,0.12)",
+                                border: "1px solid rgba(32,193,142,0.24)",
+                                "&:hover": { bgcolor: "rgba(32,193,142,0.20)" },
+                              }}
+                            >
+                              <StarRoundedIcon fontSize="small" sx={{ color: "#18a97c" }} />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
                       </Stack>
-                    </CardContent>
-                  </Card>
-                </Grid>
-              );
-            })}
-          </Grid>
-
-          {/* Pagination footer */}
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              mt: 2,
-              gap: 2,
-              flexWrap: "wrap",
-            }}
-          >
-            <Typography sx={{ color: "#64748b", fontSize: 13, fontWeight: 700 }}>
-              Total: {meta.total}
-            </Typography>
-
-            <Pagination
-              count={meta.totalPages || 1}
-              page={page}
-              onChange={(e, val) => setPage(val)}
-              shape="rounded"
-            />
-          </Box>
-        </>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
+      {/* Pagination */}
+      <Stack direction="row" justifyContent="center" sx={{ mt: 3 }}>
+        <Pagination
+          count={Math.max(meta?.totalPages || 1, 1)}
+          page={page}
+          onChange={(_, p) => setPage(p)}
+          shape="rounded"
+          color="primary"
+        />
+      </Stack>
+
+      {/* Create Modal */}
       <BusinessCreateModal
         open={openCreate}
         onClose={() => setOpenCreate(false)}
         onCreated={() => {
           setPage(1);
-          fetchAll({ page: 1, q: "" });
+          setSearchValue("");
+          setQ("");
+          fetchAll({ p: 1, query: "", vf: verifiedFilter });
         }}
       />
     </Box>
