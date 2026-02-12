@@ -47,7 +47,8 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import CampaignsSkeleton from "./CampaignsSkeleton";
 
 import WhatsAppCampaignModal from "./WhatsAppCampaignForm";
-import { configureCampaign ,getAllCampaigns,runCampaign,deleteCampaign} from "../../api/campaignApi";
+import { configureCampaign, getAllCampaigns, runCampaign, deleteCampaign, getCampaignById } from "../../api/campaignApi";
+import ViewCampaignDialog from "./ViewCampaignDialog";
 
 const STATUS_OPTIONS = ["", "DRAFT", "SCHEDULED", "SENT", "FAILED"];
 
@@ -79,7 +80,11 @@ export default function CampaignsList() {
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [limit] = useState(9);
+  const [openView, setOpenView] = useState(false);
+  const [viewLoading, setViewLoading] = useState(false);
+  const [viewData, setViewData] = useState(null);
 
+  console.log("viewData:", viewData);
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
@@ -150,6 +155,28 @@ export default function CampaignsList() {
     setCfgScheduledAt(row?.scheduledAt ? toDatetimeLocal(row.scheduledAt) : "");
     setOpenCfg(true);
   };
+
+  const openViewModal = async (row) => {
+    if (!row?.id) return;
+    try {
+      setOpenView(true);
+      setViewLoading(true);
+      setViewData(null);
+
+      const resp = await getCampaignById(row.id);
+
+      // ✅ handle both shapes
+      const campaign = resp?.data?.data || resp?.data || resp;
+      setViewData(campaign || null);
+    } catch (e) {
+      console.error("VIEW API ERROR:", e);
+      setViewData(null);
+    } finally {
+      setViewLoading(false);
+    }
+  };
+
+
 
   const saveConfigure = async () => {
     if (!cfgRow?.id) return;
@@ -410,7 +437,8 @@ export default function CampaignsList() {
                 <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1.2 }}>
                   <Tooltip title="View">
                     <span>
-                      <IconButton size="small" disabled={loading} onClick={() => console.log("view", c?.id)}>
+                      <IconButton size="small" disabled={loading} onClick={() => openViewModal(c)}
+                      >
                         <VisibilityIcon fontSize="small" />
                       </IconButton>
                     </span>
@@ -629,6 +657,12 @@ export default function CampaignsList() {
           </Button>
         </DialogActions>
       </Dialog>
+      <ViewCampaignDialog
+        open={openView}
+        onClose={() => setOpenView(false)}
+        loading={viewLoading}
+        data={viewData}
+      />
 
       {/* ✅ Delete Confirm Dialog */}
       <Dialog open={openDel} onClose={() => (!deleting ? setOpenDel(false) : null)} fullWidth maxWidth="xs">

@@ -78,6 +78,7 @@ export default function AppRoutes() {
 
           {/* static routes first */}
           <Route path="edit/:id" element={<EditTemplate />} />
+          <Route path="create" element={<CreateTemplate />} />
 
           {/* dynamic last */}
           <Route path=":id" element={<TemplateView />} />

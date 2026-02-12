@@ -30,3 +30,8 @@ export const deleteCampaign = async (campaignId) => {
   const res = await api.delete(`/campaigns/${campaignId}`);
   return res?.data;
 };
+
+export const getCampaignById = async (campaignId) => {
+  const res = await api.get(`/campaigns/${campaignId}`);
+  return res.data;
+};
