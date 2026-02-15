@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
+import { useNavigate } from "react-router-dom";
 
 import {
   Dialog,
@@ -10,12 +11,11 @@ import {
   Typography,
   TextField,
   Button,
-  Chip,
   CircularProgress,
-  Divider,
   Stack,
   Alert,
   IconButton,
+  Divider,
 } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import Autocomplete from "@mui/material/Autocomplete";
@@ -24,7 +24,6 @@ import CampaignIcon from "@mui/icons-material/Campaign";
 import BusinessIcon from "@mui/icons-material/Business";
 import DescriptionIcon from "@mui/icons-material/Description";
 import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
-import SendIcon from "@mui/icons-material/Send";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 
@@ -33,13 +32,16 @@ import {
   getWhatsAppByBusiness,
   getApprovedTemplates,
   getContacts,
-  createWhatsAppCampaign,
-  sendWhatsAppCampaign,
+  createWhatsAppCampaignWithFlow,
+  updateChatbotNode,
 } from "../../api/whatsapp.api";
 
 const safeArr = (v) => (Array.isArray(v) ? v : []);
 
 export default function WhatsAppCampaignModal({ open, onClose }) {
+  const navigate = useNavigate();
+  const navOnceRef = useRef(false);
+
   const [businesses, setBusinesses] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [templates, setTemplates] = useState([]);
@@ -58,12 +60,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
   const [loadingContacts, setLoadingContacts] = useState(false);
 
   const [creating, setCreating] = useState(false);
-  const [sending, setSending] = useState(false);
-
-  const [campaignId, setCampaignId] = useState("");
-
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
   const businessId = selectedBusiness ? String(selectedBusiness?.id) : "";
   const whatsappAccountId = selectedAccount ? String(selectedAccount?.id) : "";
@@ -74,43 +71,33 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
     [selectedContacts]
   );
 
-  // ✅ form valid: name min 3
-  const isFormValid = useMemo(() => {
+  // ✅ Now template is REQUIRED at create time
+  const canCreate = useMemo(() => {
     return (
       !!businessId &&
-      !!templateId &&
       !!whatsappAccountId &&
+      !!templateId &&
       campaignName.trim().length >= 3 &&
-      selectedContactIds.length > 0
+      selectedContactIds.length > 0 &&
+      !creating
     );
-  }, [businessId, templateId, whatsappAccountId, campaignName, selectedContactIds]);
+  }, [businessId, whatsappAccountId, templateId, campaignName, selectedContactIds, creating]);
 
-  const canCreate = useMemo(() => isFormValid && !creating && !sending, [
-    isFormValid,
-    creating,
-    sending,
-  ]);
-  const canSend = useMemo(() => isFormValid && !sending && !creating, [
-    isFormValid,
-    sending,
-    creating,
-  ]);
-
+  // reset on open
   useEffect(() => {
     if (!open) return;
     setError("");
-    setSuccess("");
+    navOnceRef.current = false;
   }, [open]);
 
-  // ✅ businesses
+  // ✅ load businesses on open
   useEffect(() => {
     if (!open) return;
     (async () => {
       try {
         setLoadingBusinesses(true);
         const data = await getBusinesses({ page: 1, limit: 50, q: "" });
-        const list = safeArr(data?.data || data?.items || data?.results || data);
-        setBusinesses(list);
+        setBusinesses(safeArr(data?.data || data?.items || data?.results || data));
       } catch (e) {
         setError(e?.message || "Failed to load businesses");
       } finally {
@@ -119,18 +106,18 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
     })();
   }, [open]);
 
-  // ✅ business change -> accounts/templates/contacts
+  // ✅ business change -> load accounts/templates/contacts + reset
   useEffect(() => {
     if (!open) return;
 
     setSelectedAccount(null);
     setSelectedTemplate(null);
     setSelectedContacts([]);
-    setCampaignId("");
-
     setAccounts([]);
     setTemplates([]);
     setContacts([]);
+    setError("");
+    navOnceRef.current = false;
 
     if (!businessId) return;
 
@@ -158,8 +145,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
           limit: 200,
           q: "",
         });
-        const list = safeArr(data?.data || data?.items || data?.results || data);
-        setTemplates(list);
+        setTemplates(safeArr(data?.data || data?.items || data?.results || data));
       } catch (e) {
         setError(e?.message || "Failed to load templates");
       } finally {
@@ -171,8 +157,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
       try {
         setLoadingContacts(true);
         const data = await getContacts({ businessId, search: "" });
-        const list = safeArr(data?.data || data?.items || data?.results || data);
-        setContacts(list);
+        setContacts(safeArr(data?.data || data?.items || data?.results || data));
       } catch (e) {
         setError(e?.message || "Failed to load contacts");
       } finally {
@@ -181,96 +166,91 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
     })();
   }, [open, businessId]);
 
-  // ✅ EXACT payload you want (second payload)
-  const buildPayload = () => ({
-    businessId,
-    name: campaignName.trim(),
-    templateId,
-    whatsappAccountId,
-    contactIds: selectedContactIds,
-  });
-
-  // ✅ Create: send same payload
   const onCreate = async () => {
+    if (!canCreate) return;
+
     try {
       setError("");
-      setSuccess("");
       setCreating(true);
 
-      const payload = buildPayload();
-      console.log("CREATE payload:", payload);
+      // ✅ Preferred: backend accepts templateId in create-with-flow
+      const payload = {
+        businessId,
+        name: campaignName.trim(),
+        whatsappAccountId,
+        contactIds: selectedContactIds,
+        type: "FLOW",
+        templateId, // ✅ add here
+      };
 
-      const res = await createWhatsAppCampaign(payload);
+      const res = await createWhatsAppCampaignWithFlow(payload);
+      const d = res?.data?.data || res?.data || {};
 
-      const newId =
-        res?.data?.id ??
-        res?.data?._id ??
-        res?.data?.campaignId ??
-        res?.id ??
-        res?._id ??
-        res?.campaignId ??
-        "";
+      const campaign = d?.campaign || null;
+      const flow = d?.flow || null;
+      const startNode = d?.startNode || null;
 
-      if (newId) setCampaignId(String(newId));
-      toast.success("Campaign created ✅");
-       onClose(false)
-      // setSuccess("Campaign created ✅");
+      const campaignId = campaign?.id;
+      const flowId = flow?.id;
+      const startNodeId = startNode?.id;
+
+      if (!campaignId || !flowId || !startNodeId) {
+        throw new Error("Invalid response: campaign/flow/startNode missing");
+      }
+
+      // ✅ Fallback safety: if backend didn’t attach template to start node, attach now
+      // (No harm even if already attached)
+      await updateChatbotNode(startNodeId, {
+        type: "TEMPLATE",
+        templateId,
+        message: "",
+      });
+
+      toast.success("Campaign created ✅ Opening builder...");
+
+      if (navOnceRef.current) return;
+      navOnceRef.current = true;
+
+      // close modal
+      if (typeof onClose === "function") onClose();
+
+      // ✅ Open builder route (choose ONE)
+      // 1) If your builder route is: /whatsapp/campaign-builder/:flowId
+      setTimeout(() => {
+        navigate(`/whatsapp/campaign-builder/${flowId}?campaignId=${campaignId}`);
+      }, 150);
+
+      // 2) If your builder route is: /chatbot/flows/:flowId/builder
+      // setTimeout(() => {
+      //   navigate(`/chatbot/flows/${flowId}/builder?campaignId=${campaignId}`);
+      // }, 150);
+
     } catch (e) {
-      setError(e?.response?.data?.message || e?.message || "Failed to create campaign");
+      const msg = e?.response?.data?.message || e?.message || "Failed to create campaign";
+      setError(msg);
+      toast.error(msg);
+      navOnceRef.current = false;
     } finally {
       setCreating(false);
-    }
-  };
-
-  // ✅ Send: send same payload to /messages/send
-  const onSend = async () => {
-    try {
-      setError("");
-      setSuccess("");
-      setSending(true);
-
-      const payload = buildPayload();
-      console.log("SEND payload:", payload);
-
-      await sendWhatsAppCampaign(payload);
-
-      toast.success("Campaign sent successfully ✅");
-
-      setCampaignId("");
-      setCampaignName("");
-      setSelectedTemplate(null);
-      setSelectedContacts([]);
-      onClose(false)
-    } catch (e) {
-      setError(e?.response?.data?.message || e?.message || "Failed to send campaign");
-    } finally {
-      setSending(false);
     }
   };
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={() => (typeof onClose === "function" ? onClose() : null)}
       fullWidth
       maxWidth="md"
       PaperProps={{
         sx: {
           borderRadius: 5,
           overflow: "hidden",
-          // ✅ background fixed (clean like list page)
           bgcolor: "#ffffff",
           boxShadow: "0 30px 90px rgba(0,0,0,0.25)",
         },
       }}
     >
-      {/* ✅ Modal outside background (clean grey) */}
-      <DialogContent
-        sx={{
-          p: { xs: 2, md: 2.5 },
-          background: "#f3f5f7", // ✅ list-page like
-        }}
-      >
+      <DialogContent sx={{ p: { xs: 2, md: 2.5 }, background: "#f3f5f7" }}>
         {/* Header */}
         <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 2 }}>
           <Box
@@ -292,21 +272,20 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
               WhatsApp Campaign
             </Typography>
             <Typography sx={{ fontSize: 12, color: "rgba(16,24,40,0.55)" }}>
-              Select Business → Select Account → Select Template → Select Contacts → Create/Send
+              Fill details → Select Template → Create Campaign → Builder Open
             </Typography>
           </Box>
 
-          <IconButton onClick={onClose} sx={{ bgcolor: "#fff" }}>
+          <IconButton onClick={() => (typeof onClose === "function" ? onClose() : null)} sx={{ bgcolor: "#fff" }}>
             <CloseRoundedIcon />
           </IconButton>
         </Stack>
 
-        {(error || success) && (
+        {error ? (
           <Box sx={{ mb: 1.5 }}>
-            {error && <Alert severity="error">{error}</Alert>}
-            {success && <Alert severity="success">{success}</Alert>}
+            <Alert severity="error">{error}</Alert>
           </Box>
-        )}
+        ) : null}
 
         <Card
           sx={{
@@ -364,10 +343,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
               <Autocomplete
                 options={accounts}
                 value={selectedAccount}
-                onChange={(_, val) => {
-                  setSelectedAccount(val);
-                  setCampaignId("");
-                }}
+                onChange={(_, val) => setSelectedAccount(val)}
                 loading={loadingAccounts}
                 disabled={!businessId}
                 getOptionLabel={(o) => o?.phoneNumber || o?.phone || o?.name || `#${o?.id}`}
@@ -399,17 +375,12 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
               {/* Name */}
               <TextField
                 value={campaignName}
-                onChange={(e) => {
-                  setCampaignName(e.target.value);
-                  setCampaignId("");
-                }}
+                onChange={(e) => setCampaignName(e.target.value)}
                 label="Campaign Name"
                 placeholder="e.g. New Offer"
                 disabled={!businessId}
                 InputProps={{
-                  startAdornment: (
-                    <CampaignIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
-                  ),
+                  startAdornment: <CampaignIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />,
                 }}
               />
 
@@ -417,10 +388,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
               <Autocomplete
                 options={templates}
                 value={selectedTemplate}
-                onChange={(_, val) => {
-                  setSelectedTemplate(val);
-                  setCampaignId("");
-                }}
+                onChange={(_, val) => setSelectedTemplate(val)}
                 loading={loadingTemplates}
                 disabled={!businessId}
                 getOptionLabel={(o) => o?.name || `Template #${o?.id}`}
@@ -449,20 +417,16 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
                 )}
               />
 
-              {/* Contacts full width */}
+              {/* Contacts (full width) */}
               <Box sx={{ gridColumn: { xs: "1 / -1", md: "1 / -1" } }}>
                 <Autocomplete
                   multiple
                   options={contacts}
                   value={selectedContacts}
-                  onChange={(_, val) => {
-                    setSelectedContacts(val);
-                    setCampaignId("");
-                  }}
+                  onChange={(_, val) => setSelectedContacts(val)}
                   loading={loadingContacts}
                   disabled={!businessId}
                   isOptionEqualToValue={(a, b) => String(a?.id) === String(b?.id)}
-                  // ✅ search label: name + phone
                   getOptionLabel={(c) => {
                     const name =
                       c?.name ||
@@ -471,42 +435,6 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
                     const phone = c?.phone || c?.mobile || "";
                     return phone ? `${name} (${phone})` : name;
                   }}
-                  // ✅ dropdown UI: 2 lines
-                  renderOption={(props, c) => {
-                    const name =
-                      c?.name ||
-                      [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
-                      "Unknown";
-                    const phone = c?.phone || c?.mobile || "-";
-                    return (
-                      <li {...props} key={c?.id}>
-                        <Box sx={{ display: "flex", flexDirection: "column" }}>
-                          <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{name}</Typography>
-                          <Typography sx={{ fontSize: 12, opacity: 0.7 }}>{phone}</Typography>
-                        </Box>
-                      </li>
-                    );
-                  }}
-                  // ✅ selected chips: name + phone
-                  renderTags={(value, getTagProps) =>
-                    value.map((c, index) => {
-                      const name =
-                        c?.name ||
-                        [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
-                        "Unknown";
-                      const phone = c?.phone || c?.mobile || "";
-                      const label = phone ? `${name} • ${phone}` : name;
-
-                      return (
-                        <Chip
-                          {...getTagProps({ index })}
-                          key={c?.id}
-                          label={label}
-                          sx={{ bgcolor: "rgba(16,24,40,0.06)" }}
-                        />
-                      );
-                    })
-                  }
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -530,84 +458,34 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
                     />
                   )}
                 />
-
               </Box>
             </Box>
 
             <Divider sx={{ my: 2.5 }} />
 
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              spacing={2}
-              alignItems={{ xs: "stretch", md: "center" }}
-              justifyContent="space-between"
-            >
-              <Box
+            {/* ✅ ONLY ONE BUTTON */}
+            <Stack direction="row" justifyContent="flex-end">
+              <Button
+                variant="contained"
+                startIcon={creating ? <CircularProgress size={18} /> : <AddCircleOutlineIcon />}
+                disabled={!canCreate}
+                onClick={onCreate}
                 sx={{
-                  flex: 1,
-                  p: 2,
-                  borderRadius: 4,
-                  border: "1px solid rgba(16,24,40,0.08)",
-                  bgcolor: "rgba(16,24,40,0.02)",
+                  height: 46,
+                  px: 3,
+                  borderRadius: 999,
+                  fontWeight: 900,
+                  textTransform: "none",
+                  bgcolor: "#3d4a64",
+                  "&:hover": { bgcolor: "#2f3a52" },
+                  "&.Mui-disabled": {
+                    bgcolor: "rgba(16,24,40,0.10)",
+                    color: "rgba(16,24,40,0.35)",
+                  },
                 }}
               >
-                <Typography sx={{ fontWeight: 900, color: "#101828", mb: 0.5 }}>
-                  Summary
-                </Typography>
-                <Typography sx={{ fontSize: 13, color: "rgba(16,24,40,0.75)" }}>
-                  Business: <b>{selectedBusiness?.name || "-"}</b>
-                  <br />
-                  Account: <b>{selectedAccount?.phoneNumber || selectedAccount?.name || "-"}</b>
-                  <br />
-                  Template: <b>{selectedTemplate?.name || "-"}</b>
-                  <br />
-                  Contacts Selected: <b>{selectedContacts.length}</b>
-                  <br />
-                  Draft Campaign ID: <b>{campaignId || "-"}</b>
-                </Typography>
-              </Box>
-
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.2}>
-                <Button
-                  variant="contained"
-                  startIcon={creating ? <CircularProgress size={18} /> : <AddCircleOutlineIcon />}
-                  disabled={!canCreate}
-                  onClick={onCreate}
-                  sx={{
-                    height: 46,
-                    px: 2.8,
-                    borderRadius: 999,
-                    fontWeight: 900,
-                    textTransform: "none",
-                    bgcolor: "#3d4a64",
-                    "&:hover": { bgcolor: "#d7dce6" },
-                  }}
-                >
-                  {creating ? "Creating..." : "Create Campaign"}
-                </Button>
-
-                <Button
-                  variant="contained"
-                  startIcon={sending ? <CircularProgress size={18} /> : <SendIcon />}
-                  disabled={!canSend}
-                  onClick={onSend}
-                  sx={{
-                    height: 46,
-                    px: 2.8,
-                    borderRadius: 999,
-                    fontWeight: 900,
-                    textTransform: "none",
-                    bgcolor: "#22c55e",
-                    "&:hover": { bgcolor: "#16a34a" },
-                    "&.Mui-disabled": {
-                      bgcolor: "rgba(16,24,40,0.10)",
-                      color: "rgba(16,24,40,0.35)",
-                    },
-                  }}
-                >
-                  {sending ? "Sending..." : "Send Campaign"}
-                </Button>
-              </Stack>
+                {creating ? "Creating..." : "Create Campaign"}
+              </Button>
             </Stack>
 
             <Typography sx={{ mt: 2, fontSize: 12, color: "rgba(16,24,40,0.55)" }}>

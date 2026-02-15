@@ -89,3 +89,11 @@ export const sendWhatsAppCampaign = async (payload) => {
 
   return res?.data;
 };
+
+export const createWhatsAppCampaignWithFlow = (payload) => {
+  return api.post("/campaigns/create-with-flow", payload);
+};
+
+export const updateChatbotNode = (nodeId, payload) => {
+  return api.patch(`/chatbot-node/node/${nodeId}`, payload);
+};
