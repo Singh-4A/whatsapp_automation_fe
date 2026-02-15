@@ -102,8 +102,6 @@
 .flow-viewport{
   position:relative;
   z-index:2;
-  width:5200px;
-  height:3600px;
 }
 
 .flow-transform{
@@ -183,8 +181,6 @@
   position:absolute;
   left:0;
   top:0;
-  width:5200px;
-  height:3600px;
   pointer-events:none;
   z-index:20;
 }
@@ -219,8 +215,6 @@
   position:absolute;
   left:0;
   top:0;
-  width:5200px;
-  height:3600px;
   z-index:10;
 }
 
@@ -427,6 +421,42 @@
   overflow:hidden;
 }
 
+/* ✅ TEMPLATE button rows (for wire anchors) */
+.tpl-btnlist{
+  margin-top:10px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.tpl-btnrow{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.tpl-btnpill2{
+  flex: 1;
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 1000;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(15,23,42,0.06);
+  color: rgba(15,23,42,0.82);
+  border: 1px solid rgba(15,23,42,0.08);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+/* invisible anchor point (same position as right side) */
+.tpl-handle{
+  width:18px;
+  height:18px;
+  border-radius:999px;
+  background: transparent;
+  border: 0;
+}
+
 /* ✅ Template Picker Grid + Cards */
 .tpl-grid{
   display:grid;
@@ -562,6 +592,13 @@
   text-overflow:ellipsis;
 }
 
+/* Disabled buttons - better cursor */
+.opt-plus[disabled],
+.plus-btn[disabled]{
+  cursor:not-allowed !important;
+  pointer-events:auto;
+}
+
 @media (max-width: 520px){
   .builder-header{
     flex-direction:column;
@@ -574,4 +611,84 @@
   .zoom-readout{
     display:none;
   }
+}
+
+.node-tpl-btnrow{
+  margin-top:10px;
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+.node-tpl-btnpill{
+  font-size:11px;
+  font-weight:1000;
+  padding:5px 10px;
+  border-radius:999px;
+  background: rgba(2,136,209,0.10);
+  border: 1px solid rgba(2,136,209,0.18);
+  color: rgba(2,136,209,0.95);
+  max-width: 100%;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* Template buttons in node card */
+.node-tpl-btnrow{
+  margin-top:10px;
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+.node-tpl-btnpill{
+  font-size:11px;
+  font-weight:1000;
+  padding:5px 10px;
+  border-radius:999px;
+  background: rgba(2,136,209,0.10);
+  border: 1px solid rgba(2,136,209,0.18);
+  color: rgba(2,136,209,0.95);
+  max-width: 100%;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* Optional: Template internal list (if you want those rows too) */
+.tpl-btnlist{
+  margin-top:10px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+
+.tpl-btnrow{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+
+.tpl-btnpill2{
+  flex:1;
+  font-size:11px;
+  font-weight:1000;
+  padding:5px 10px;
+  border-radius:999px;
+  background: rgba(15,23,42,0.06);
+  border: 1px solid rgba(15,23,42,0.08);
+  color: rgba(15,23,42,0.82);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* invisible handle (only for wire anchor reference) */
+.tpl-handle{
+  width:14px;
+  height:14px;
+  border-radius:999px;
+  background: transparent;
 }
