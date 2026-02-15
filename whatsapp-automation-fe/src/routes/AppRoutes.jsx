@@ -73,7 +73,7 @@ export default function AppRoutes() {
         {/* WhatsApp */}
         <Route path="/whatsapp" element={<WhatsAppAccounts />} />
         <Route
-          path="/whatsapp/campaign-builder/:flowId"
+          path="/campaigns/campaign-builder/:flowId"
           element={<ChatbotFlowBuilder />}
         />
 

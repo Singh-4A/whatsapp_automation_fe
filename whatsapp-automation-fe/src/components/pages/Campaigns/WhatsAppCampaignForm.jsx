@@ -217,7 +217,10 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
       // ✅ Open builder route (choose ONE)
       // 1) If your builder route is: /whatsapp/campaign-builder/:flowId
       setTimeout(() => {
-        navigate(`/whatsapp/campaign-builder/${flowId}?campaignId=${campaignId}`);
+        navigate(
+          `/campaigns/campaign-builder/${flowId}?campaignId=${campaignId}&businessId=${businessId}`
+        );
+
       }, 150);
 
       // 2) If your builder route is: /chatbot/flows/:flowId/builder
