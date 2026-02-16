@@ -40,11 +40,11 @@ import SearchIcon from "@mui/icons-material/Search";
 import AddIcon from "@mui/icons-material/Add";
 import GridViewIcon from "@mui/icons-material/GridView";
 import TableRowsIcon from "@mui/icons-material/TableRows";
-import SettingsIcon from "@mui/icons-material/Settings";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import DeleteIcon from "@mui/icons-material/Delete";
 import BuildIcon from "@mui/icons-material/Build";
+import ScheduleIcon from "@mui/icons-material/Schedule"; // ✅ NEW (Scheduler icon)
 
 import CampaignsSkeleton from "./CampaignsSkeleton";
 import WhatsAppCampaignModal from "./WhatsAppCampaignForm";
@@ -172,7 +172,7 @@ export default function CampaignsList() {
       setViewData(null);
 
       const resp = await getCampaignById(row.id);
-      const campaign = resp?.data?.data || resp?.data || resp; // handle both shapes
+      const campaign = resp?.data?.data || resp?.data || resp;
       setViewData(campaign || null);
     } catch (e) {
       console.error("VIEW API ERROR:", e);
@@ -182,10 +182,9 @@ export default function CampaignsList() {
     }
   };
 
-  // ✅ NEW: Configure Campaign (Builder) -> use FLOW ID as builderId
-  // URL: /campaigns/campaign-builder/:flowId?campaignId=...&businessId=...
+  // ✅ Builder: /campaigns/campaign-builder/:flowId?campaignId=...&businessId=...
   const openCampaignBuilder = (row) => {
-    const builderId = row?.flowId || row?.flow?.id; // ✅ your API provides flowId
+    const builderId = row?.flowId || row?.flow?.id;
     const campaignId = row?.id;
     const businessId = row?.business?.id;
 
@@ -213,7 +212,9 @@ export default function CampaignsList() {
       await configureCampaign(cfgRow.id, {
         name: cfgName,
         status: cfgStatus,
-        scheduledAt: cfgScheduledAt ? new Date(cfgScheduledAt).toISOString() : null,
+        scheduledAt: cfgScheduledAt
+          ? new Date(cfgScheduledAt).toISOString()
+          : null,
       });
 
       setOpenCfg(false);
@@ -274,11 +275,47 @@ export default function CampaignsList() {
 
     return (
       <Stack direction="row" spacing={0.8} flexWrap="wrap">
-        <Chip size="small" label={`Total: ${t}`} sx={{ bgcolor: "rgba(0,0,0,0.06)", fontWeight: 800 }} />
-        <Chip size="small" label={`Sent: ${s}`} sx={{ bgcolor: "rgba(46,125,50,0.12)", color: "#2e7d32", fontWeight: 800 }} />
-        <Chip size="small" label={`Del: ${d}`} sx={{ bgcolor: "rgba(2,136,209,0.12)", color: "#0288d1", fontWeight: 800 }} />
-        <Chip size="small" label={`Read: ${r}`} sx={{ bgcolor: "rgba(156,39,176,0.12)", color: "#7b1fa2", fontWeight: 800 }} />
-        <Chip size="small" label={`Fail: ${f}`} sx={{ bgcolor: "rgba(211,47,47,0.12)", color: "#d32f2f", fontWeight: 800 }} />
+        <Chip
+          size="small"
+          label={`Total: ${t}`}
+          sx={{ bgcolor: "rgba(0,0,0,0.06)", fontWeight: 800 }}
+        />
+        <Chip
+          size="small"
+          label={`Sent: ${s}`}
+          sx={{
+            bgcolor: "rgba(46,125,50,0.12)",
+            color: "#2e7d32",
+            fontWeight: 800,
+          }}
+        />
+        <Chip
+          size="small"
+          label={`Del: ${d}`}
+          sx={{
+            bgcolor: "rgba(2,136,209,0.12)",
+            color: "#0288d1",
+            fontWeight: 800,
+          }}
+        />
+        <Chip
+          size="small"
+          label={`Read: ${r}`}
+          sx={{
+            bgcolor: "rgba(156,39,176,0.12)",
+            color: "#7b1fa2",
+            fontWeight: 800,
+          }}
+        />
+        <Chip
+          size="small"
+          label={`Fail: ${f}`}
+          sx={{
+            bgcolor: "rgba(211,47,47,0.12)",
+            color: "#d32f2f",
+            fontWeight: 800,
+          }}
+        />
       </Stack>
     );
   };
@@ -288,9 +325,19 @@ export default function CampaignsList() {
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, background: "#f6f8fb", minHeight: "100vh" }}>
       {/* Header */}
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ mb: 2 }}
+      >
         <Stack direction="row" spacing={1.5} alignItems="center">
-          <Avatar sx={{ bgcolor: "rgba(32, 193, 142, 0.18)", color: "#20c18e" }}>
+          <Avatar
+            sx={{
+              bgcolor: "rgba(32, 193, 142, 0.18)",
+              color: "#20c18e",
+            }}
+          >
             <CampaignIcon />
           </Avatar>
           <Box>
@@ -398,14 +445,22 @@ export default function CampaignsList() {
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", md: "1fr 1fr 1fr" },
+            gridTemplateColumns: {
+              xs: "1fr",
+              sm: "1fr 1fr",
+              md: "1fr 1fr 1fr",
+            },
             gap: 2,
           }}
         >
           {(loading ? Array.from({ length: 9 }) : rows).map((c, idx) => (
             <Card key={c?.id || idx} sx={{ borderRadius: 3 }}>
               <CardContent sx={{ p: 2 }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="flex-start"
+                >
                   <Typography sx={{ fontWeight: 800, pr: 1 }} noWrap>
                     {loading ? <Skeleton width={160} /> : c?.name || "—"}
                   </Typography>
@@ -415,7 +470,11 @@ export default function CampaignsList() {
                     <Chip
                       size="small"
                       label={c?.status || "DRAFT"}
-                      sx={{ borderRadius: 999, fontWeight: 800, ...statusChipSx(c?.status) }}
+                      sx={{
+                        borderRadius: 999,
+                        fontWeight: 800,
+                        ...statusChipSx(c?.status),
+                      }}
                     />
                   )}
                 </Stack>
@@ -435,7 +494,12 @@ export default function CampaignsList() {
                       />
                       <Chip
                         size="small"
-                        label={c?.template?.name || (c?.type === "FLOW" ? c?.flow?.name || "Flow" : "Template")}
+                        label={
+                          c?.template?.name ||
+                          (c?.type === "FLOW"
+                            ? c?.flow?.name || "Flow"
+                            : "Template")
+                        }
                         sx={{ bgcolor: "rgba(0,0,0,0.06)", fontWeight: 700 }}
                       />
                     </>
@@ -447,11 +511,26 @@ export default function CampaignsList() {
                 </Box>
 
                 <Box sx={{ mt: 1.5, borderTop: "1px solid #eee", pt: 1.2 }}>
-                  <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 700 }}>
-                    Created: {loading ? <Skeleton width={160} /> : fmtDate(c?.createdAt)}
+                  <Typography
+                    sx={{ fontSize: 12, color: "text.secondary", fontWeight: 700 }}
+                  >
+                    Created:{" "}
+                    {loading ? <Skeleton width={160} /> : fmtDate(c?.createdAt)}
                   </Typography>
-                  <Typography sx={{ mt: 0.3, fontSize: 12, color: "text.secondary", fontWeight: 700 }}>
-                    Scheduled: {loading ? <Skeleton width={160} /> : fmtDate(c?.scheduledAt)}
+                  <Typography
+                    sx={{
+                      mt: 0.3,
+                      fontSize: 12,
+                      color: "text.secondary",
+                      fontWeight: 700,
+                    }}
+                  >
+                    Scheduled:{" "}
+                    {loading ? (
+                      <Skeleton width={160} />
+                    ) : (
+                      fmtDate(c?.scheduledAt)
+                    )}
                   </Typography>
                 </Box>
 
@@ -465,8 +544,8 @@ export default function CampaignsList() {
                     </span>
                   </Tooltip>
 
-                  {/* ✅ NEW: Configure Campaign -> Builder (flowId) */}
-                  <Tooltip title="Configure Campaign (Builder)">
+                  {/* ✅ Builder (BLUE) */}
+                  <Tooltip title="Open Builder (Flow Configure)">
                     <span>
                       <IconButton
                         size="small"
@@ -483,10 +562,20 @@ export default function CampaignsList() {
                     </span>
                   </Tooltip>
 
-                  <Tooltip title="Configure (Dialog)">
+                  {/* ✅ Schedule (ORANGE) */}
+                  <Tooltip title="Schedule Campaign">
                     <span>
-                      <IconButton size="small" disabled={loading} onClick={() => openSchedule(c)}>
-                        <SettingsIcon fontSize="small" />
+                      <IconButton
+                        size="small"
+                        disabled={loading}
+                        onClick={() => openSchedule(c)}
+                        sx={{
+                          bgcolor: "rgba(251, 140, 0, 0.12)",
+                          border: "1px solid rgba(251, 140, 0, 0.25)",
+                          "&:hover": { bgcolor: "rgba(251, 140, 0, 0.18)" },
+                        }}
+                      >
+                        <ScheduleIcon fontSize="small" sx={{ color: "#fb8c00" }} />
                       </IconButton>
                     </span>
                   </Tooltip>
@@ -554,7 +643,9 @@ export default function CampaignsList() {
                   <TableCell sx={{ fontWeight: 700 }}>
                     {loading ? <Skeleton width={180} /> : c?.name || "—"}
                   </TableCell>
-                  <TableCell>{loading ? <Skeleton width={140} /> : c?.business?.name || "—"}</TableCell>
+                  <TableCell>
+                    {loading ? <Skeleton width={140} /> : c?.business?.name || "—"}
+                  </TableCell>
                   <TableCell>
                     {loading ? (
                       <Skeleton width={140} />
@@ -571,7 +662,11 @@ export default function CampaignsList() {
                       <Chip
                         size="small"
                         label={c?.status || "DRAFT"}
-                        sx={{ borderRadius: 999, fontWeight: 800, ...statusChipSx(c?.status) }}
+                        sx={{
+                          borderRadius: 999,
+                          fontWeight: 800,
+                          ...statusChipSx(c?.status),
+                        }}
                       />
                     )}
                   </TableCell>
@@ -593,30 +688,54 @@ export default function CampaignsList() {
                         </span>
                       </Tooltip>
 
-                      {/* ✅ NEW: Builder */}
-                      <Tooltip title="Configure Campaign (Builder)">
+                      {/* ✅ Builder (BLUE) */}
+                      <Tooltip title="Open Builder (Flow Configure)">
                         <span>
                           <IconButton
                             size="small"
                             disabled={loading || !c?.flowId}
                             onClick={() => openCampaignBuilder(c)}
+                            sx={{
+                              bgcolor: "rgba(2, 136, 209, 0.10)",
+                              border: "1px solid rgba(2, 136, 209, 0.22)",
+                              "&:hover": { bgcolor: "rgba(2, 136, 209, 0.16)" },
+                            }}
                           >
                             <BuildIcon fontSize="small" sx={{ color: "#0288d1" }} />
                           </IconButton>
                         </span>
                       </Tooltip>
 
-                      <Tooltip title="Configure (Dialog)">
+                      {/* ✅ Schedule (ORANGE) */}
+                      <Tooltip title="Schedule Campaign">
                         <span>
-                          <IconButton size="small" disabled={loading} onClick={() => openSchedule(c)}>
-                            <SettingsIcon fontSize="small" />
+                          <IconButton
+                            size="small"
+                            disabled={loading}
+                            onClick={() => openSchedule(c)}
+                            sx={{
+                              bgcolor: "rgba(251, 140, 0, 0.10)",
+                              border: "1px solid rgba(251, 140, 0, 0.22)",
+                              "&:hover": { bgcolor: "rgba(251, 140, 0, 0.16)" },
+                            }}
+                          >
+                            <ScheduleIcon fontSize="small" sx={{ color: "#fb8c00" }} />
                           </IconButton>
                         </span>
                       </Tooltip>
 
                       <Tooltip title="Run Now">
                         <span>
-                          <IconButton size="small" disabled={loading || runningId === c?.id} onClick={() => runNow(c)}>
+                          <IconButton
+                            size="small"
+                            disabled={loading || runningId === c?.id}
+                            onClick={() => runNow(c)}
+                            sx={{
+                              bgcolor: "rgba(32, 193, 142, 0.10)",
+                              border: "1px solid rgba(32, 193, 142, 0.22)",
+                              "&:hover": { bgcolor: "rgba(32, 193, 142, 0.16)" },
+                            }}
+                          >
                             <PlayArrowIcon fontSize="small" sx={{ color: "#18a97c" }} />
                           </IconButton>
                         </span>
@@ -628,9 +747,13 @@ export default function CampaignsList() {
                             size="small"
                             disabled={loading || deleting}
                             onClick={() => askDelete(c)}
-                            sx={{ color: "#d32f2f" }}
+                            sx={{
+                              bgcolor: "rgba(211,47,47,0.10)",
+                              border: "1px solid rgba(211,47,47,0.22)",
+                              "&:hover": { bgcolor: "rgba(211,47,47,0.16)" },
+                            }}
                           >
-                            <DeleteIcon fontSize="small" />
+                            <DeleteIcon fontSize="small" sx={{ color: "#d32f2f" }} />
                           </IconButton>
                         </span>
                       </Tooltip>
@@ -657,7 +780,7 @@ export default function CampaignsList() {
       {/* Create Modal */}
       <WhatsAppCampaignModal open={open} onClose={handleClose} />
 
-      {/* schedule Modal */}
+      {/* Schedule Modal */}
       <Dialog open={openCfg} onClose={() => setOpenCfg(false)} fullWidth maxWidth="sm">
         <DialogTitle sx={{ fontWeight: 900 }}>Schedule Campaign</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
@@ -733,7 +856,12 @@ export default function CampaignsList() {
       />
 
       {/* Delete Confirm Dialog */}
-      <Dialog open={openDel} onClose={() => (!deleting ? setOpenDel(false) : null)} fullWidth maxWidth="xs">
+      <Dialog
+        open={openDel}
+        onClose={() => (!deleting ? setOpenDel(false) : null)}
+        fullWidth
+        maxWidth="xs"
+      >
         <DialogTitle sx={{ fontWeight: 900 }}>Delete Campaign</DialogTitle>
         <DialogContent sx={{ pt: 1.5 }}>
           <Typography sx={{ fontWeight: 700 }}>
@@ -772,9 +900,9 @@ function toDatetimeLocal(iso) {
   try {
     const d = new Date(iso);
     const pad = (n) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-      d.getHours()
-    )}:${pad(d.getMinutes())}`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
+      d.getDate()
+    )}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   } catch {
     return "";
   }
