@@ -12,6 +12,18 @@ export default function ChatPanel({
   onLoadOlder,
   loadingOlder,
   hasMoreOlder,
+
+  // ✅ session + agent controls
+  activeSession, // { id, status, assignedAgentId, handledByText, assignedAgent?:{user:{name}} }
+  agents = [],
+  onAssignAgent,
+  onCloseSession,
+  onReopenSession,
+
+  // ✅ NEW: presence + typing
+  presence, // { isOnline: boolean, lastSeen?: string|Date }
+  isTyping, // boolean (other user typing)
+  onTyping, // (isTyping:boolean) => void (emit to socket)
 }) {
   const [text, setText] = useState("");
   const bodyRef = useRef(null);
@@ -21,6 +33,10 @@ export default function ChatPanel({
   // ✅ keep scroll position when prepending older messages
   const prevScrollHeightRef = useRef(0);
   const pendingRestoreRef = useRef(false);
+
+  // ✅ typing control refs
+  const typingTimerRef = useRef(null);
+  const typingSentRef = useRef(false);
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = bodyRef.current;
@@ -42,7 +58,6 @@ export default function ChatPanel({
     if (!el) return;
 
     if (el.scrollTop <= 60 && hasMoreOlder && !loadingOlder && !loading) {
-      // save before prepend
       prevScrollHeightRef.current = el.scrollHeight;
       pendingRestoreRef.current = true;
       onLoadOlder?.();
@@ -58,26 +73,89 @@ export default function ChatPanel({
       const oldH = prevScrollHeightRef.current;
       const newH = el.scrollHeight;
       const delta = newH - oldH;
-      // keep user position
       el.scrollTop = delta + el.scrollTop;
       pendingRestoreRef.current = false;
       return;
     }
 
-    // normal: if new message comes and user near bottom => stick bottom
     const nearBottom = el.scrollHeight - (el.scrollTop + el.clientHeight) < 120;
     if (nearBottom) scrollToBottom(false);
   }, [messages?.length, scrollToBottom]);
 
+  const sessionStatus = String(activeSession?.status || "OPEN").toUpperCase();
+  const isClosed = sessionStatus === "CLOSED";
+
+  const handledByLabel = useMemo(() => {
+    if (activeSession?.handledByText) return activeSession.handledByText;
+
+    const name =
+      activeSession?.assignedAgent?.user?.name ||
+      activeSession?.assignedAgent?.displayName ||
+      "";
+
+    return name ? `Handled by ${name}` : "";
+  }, [activeSession]);
+
+  // ✅ Format last seen
+  const lastSeenLabel = useMemo(() => {
+    const ls = presence?.lastSeen;
+    if (!ls) return "";
+    try {
+      const d = typeof ls === "string" ? new Date(ls) : ls;
+      if (!d || isNaN(d.getTime())) return "";
+      return d.toLocaleString([], {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch {
+      return "";
+    }
+  }, [presence?.lastSeen]);
+
+  // ✅ Header subline: Typing > Online > Last seen > Phone
   const headerSub = useMemo(() => {
+    if (isTyping) return "Typing…";
+    if (presence?.isOnline) return "Online";
+    if (lastSeenLabel) return `Last seen ${lastSeenLabel}`;
     const phone = activeContact?.phone || "";
     return phone ? phone : "";
-  }, [activeContact?.phone]);
+  }, [
+    isTyping,
+    presence?.isOnline,
+    lastSeenLabel,
+    activeContact?.phone,
+  ]);
+
+  const stopTypingNow = useCallback(() => {
+    if (!onTyping) return;
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = null;
+
+    if (typingSentRef.current) {
+      typingSentRef.current = false;
+      onTyping(false);
+    }
+  }, [onTyping]);
+
+  // ✅ reset typing when switching contact/session
+  useEffect(() => {
+    typingSentRef.current = false;
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = null;
+  }, [activeContact?.id, activeSession?.id]);
 
   const handleSend = async () => {
     const content = text.trim();
-    if (!content || !canChat || sending) return;
+    if (!content || !canChat || sending || isClosed) return;
+
     setText("");
+
+    // ✅ stop typing immediately on send
+    stopTypingNow();
+
     await onSend?.(content);
     setTimeout(() => scrollToBottom(true), 50);
   };
@@ -87,6 +165,22 @@ export default function ChatPanel({
       e.preventDefault();
       handleSend();
     }
+  };
+
+  const onChangeAgent = async (e) => {
+    const agentId = e.target.value || "";
+    if (!agentId || !activeSession?.id || isClosed) return;
+    await onAssignAgent?.(agentId);
+  };
+
+  const onClickClose = async () => {
+    if (!activeSession?.id || isClosed) return;
+    await onCloseSession?.();
+  };
+
+  const onClickReopen = async () => {
+    if (!activeSession?.id || !isClosed) return;
+    await onReopenSession?.();
   };
 
   if (!activeContact?.id) {
@@ -112,11 +206,87 @@ export default function ChatPanel({
           </div>
           <div className="wa-h-meta">
             <div className="wa-name">{activeContact?.name || "Unknown"}</div>
+
+            {/* ✅ NOW shows: Typing… / Online / Last seen / Phone */}
             <div className="wa-sub">{headerSub}</div>
           </div>
         </div>
 
-        <div className="wa-h-right">
+        {/* RIGHT HEADER */}
+        <div
+          className="wa-h-right"
+          style={{ display: "flex", alignItems: "center", gap: 10 }}
+        >
+          {handledByLabel ? (
+            <span
+              className="wa-handled"
+              style={{
+                fontSize: 12,
+                padding: "6px 10px",
+                borderRadius: 999,
+                background: "#f1f5f9",
+                color: "#0f172a",
+                whiteSpace: "nowrap",
+              }}
+              title={handledByLabel}
+            >
+              {handledByLabel}
+            </span>
+          ) : null}
+
+          {/* Agent dropdown */}
+          <select
+            value={activeSession?.assignedAgentId || ""}
+            onChange={onChangeAgent}
+            disabled={!activeSession?.id || isClosed}
+            style={{
+              height: 34,
+              borderRadius: 10,
+              border: "1px solid #e2e8f0",
+              padding: "0 10px",
+              background: isClosed ? "#f8fafc" : "#fff",
+              minWidth: 170,
+            }}
+          >
+            <option value="">Unassigned</option>
+            {(agents || []).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.user?.name || a.displayName || "Agent"}
+              </option>
+            ))}
+          </select>
+
+          {/* Close / Reopen */}
+          <button
+            onClick={onClickClose}
+            disabled={!activeSession?.id || isClosed}
+            style={{
+              height: 34,
+              borderRadius: 10,
+              border: "1px solid #e2e8f0",
+              padding: "0 12px",
+              background: isClosed ? "#f8fafc" : "#fff",
+              cursor: isClosed ? "not-allowed" : "pointer",
+            }}
+          >
+            Close
+          </button>
+
+          <button
+            onClick={onClickReopen}
+            disabled={!activeSession?.id || !isClosed}
+            style={{
+              height: 34,
+              borderRadius: 10,
+              border: "1px solid #e2e8f0",
+              padding: "0 12px",
+              background: !isClosed ? "#f8fafc" : "#fff",
+              cursor: !isClosed ? "not-allowed" : "pointer",
+            }}
+          >
+            Reopen
+          </button>
+
           <div className="wa-search-wrap">
             <input className="wa-search" placeholder="Search in chat" disabled />
           </div>
@@ -128,13 +298,26 @@ export default function ChatPanel({
         <div className="wa-bg" aria-hidden="true" />
 
         <div className="wa-body-inner">
-          {/* ✅ top loader for older */}
           {hasMoreOlder ? (
-            <div style={{ textAlign: "center", padding: "6px 0", color: "#64748b", fontSize: 12 }}>
+            <div
+              style={{
+                textAlign: "center",
+                padding: "6px 0",
+                color: "#64748b",
+                fontSize: 12,
+              }}
+            >
               {loadingOlder ? "Loading older..." : "Scroll up to load older"}
             </div>
           ) : (
-            <div style={{ textAlign: "center", padding: "6px 0", color: "#94a3b8", fontSize: 12 }}>
+            <div
+              style={{
+                textAlign: "center",
+                padding: "6px 0",
+                color: "#94a3b8",
+                fontSize: 12,
+              }}
+            >
               No more messages
             </div>
           )}
@@ -153,20 +336,59 @@ export default function ChatPanel({
 
       {/* FOOTER */}
       <div className="wa-footer">
-        <div className="wa-input-wrap">
-          <textarea
-            className="wa-input"
-            placeholder="Type a message"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={onKeyDown}
-            rows={1}
-            disabled={sending}
-          />
-        </div>
-        <button className="wa-send" onClick={handleSend} disabled={sending}>
-          {sending ? "Sending…" : "Send"}
-        </button>
+        {isClosed ? (
+          <div
+            style={{
+              width: "100%",
+              padding: "10px 12px",
+              borderRadius: 12,
+              background: "#fff7ed",
+              border: "1px solid #fed7aa",
+              color: "#9a3412",
+              fontSize: 13,
+            }}
+          >
+            This conversation is closed. Reopen to send messages.
+          </div>
+        ) : (
+          <>
+            <div className="wa-input-wrap">
+              <textarea
+                className="wa-input"
+                placeholder="Type a message"
+                value={text}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setText(v);
+
+                  // ✅ emit typing from agent (self typing)
+                  if (!onTyping) return;
+
+                  if (!typingSentRef.current) {
+                    typingSentRef.current = true;
+                    onTyping(true);
+                  }
+
+                  if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+                  typingTimerRef.current = setTimeout(() => {
+                    typingSentRef.current = false;
+                    onTyping(false);
+                  }, 900);
+                }}
+                onKeyDown={onKeyDown}
+                rows={1}
+                disabled={sending}
+              />
+            </div>
+            <button
+              className="wa-send"
+              onClick={handleSend}
+              disabled={sending}
+            >
+              {sending ? "Sending…" : "Send"}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

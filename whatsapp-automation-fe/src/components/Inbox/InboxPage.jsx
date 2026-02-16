@@ -3,6 +3,13 @@ import {
   fetchContacts,
   fetchMessages,
   sendMessageApi,
+
+  // ✅ NEW APIs
+  fetchBusinessAgents,
+  fetchSessions,
+  assignSessionAgent,
+  closeSession,
+  reopenSession,
 } from "../Inbox/services/inboxApi";
 
 import InboxShell from "./components/InboxShell";
@@ -45,11 +52,48 @@ export default function InboxPage() {
 
   const [sending, setSending] = useState(false);
 
+  // ✅ NEW: Agents + Session state
+  const [agents, setAgents] = useState([]);
+  const [loadingAgents, setLoadingAgents] = useState(false);
+
+  const [activeSession, setActiveSession] = useState(null);
+  const [sessionBusy, setSessionBusy] = useState(false);
+
+  // ✅ NEW: Presence + Typing maps (per contact)
+  // presenceMap[contactId] = { isOnline: boolean, lastSeen?: string|Date }
+  const [presenceMap, setPresenceMap] = useState({});
+  // typingMap[contactId] = true/false
+  const [typingMap, setTypingMap] = useState({});
+
   // join global inbox room
   useEffect(() => {
     if (!businessId || !whatsappAccountId) return;
     socket.emit("inbox:join", { businessId, whatsappAccountId });
   }, [socket, businessId, whatsappAccountId]);
+
+  // ✅ load agents once (or when businessId changes)
+  useEffect(() => {
+    if (!businessId) return;
+    let alive = true;
+
+    (async () => {
+      try {
+        setLoadingAgents(true);
+        const list = await fetchBusinessAgents(businessId);
+        if (!alive) return;
+        setAgents(Array.isArray(list) ? list : list?.data || []);
+      } catch (e) {
+        console.error("fetchBusinessAgents error:", e);
+        if (alive) setAgents([]);
+      } finally {
+        if (alive) setLoadingAgents(false);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [businessId]);
 
   // reset contacts pagination on search change
   useEffect(() => {
@@ -122,7 +166,6 @@ export default function InboxPage() {
       }
 
       setContacts((prev) => {
-        // avoid duplicates by contactId
         const seen = new Set(prev.map((r) => r?.contact?.id).filter(Boolean));
         const merged = [...prev];
         for (const row of list) {
@@ -153,22 +196,70 @@ export default function InboxPage() {
     contactsLoadingMore,
   ]);
 
+  // ✅ helper: load active session for a contact
+  const loadSessionForContact = useCallback(
+    async (contactId) => {
+      if (!businessId || !contactId) return null;
+
+      // Try OPEN session first
+      const open = await fetchSessions({
+        businessId,
+        status: "OPEN",
+        contactId,
+      });
+      const openSession = (Array.isArray(open) ? open : open?.data || [])[0];
+      if (openSession) return openSession;
+
+      // else CLOSED latest
+      const closed = await fetchSessions({
+        businessId,
+        status: "CLOSED",
+        contactId,
+      });
+      const closedSession = (Array.isArray(closed) ? closed : closed?.data || [])[0];
+      return closedSession || null;
+    },
+    [businessId]
+  );
+
   // pick contact => reset messages paging + load latest 20
-  const onPickContact = useCallback((c) => {
-    setActiveContact(c);
+  const onPickContact = useCallback(
+    async (c) => {
+      setActiveContact(c);
 
-    // ✅ reset unread in UI instantly (if your data has unreadCount)
-    setContacts((prev) =>
-      prev.map((x) =>
-        x?.contact?.id === c.id ? { ...x, unreadCount: 0 } : x
-      )
-    );
+      // ✅ reset unread in UI instantly
+      setContacts((prev) =>
+        prev.map((x) =>
+          x?.contact?.id === c.id ? { ...x, unreadCount: 0 } : x
+        )
+      );
 
-    // reset messages
-    setMessages([]);
-    setMsgsHasMore(true);
-    oldestCursorRef.current = null;
-  }, []);
+      // ✅ clear typing status for this contact (optional)
+      setTypingMap((prev) => ({ ...prev, [c.id]: false }));
+
+      // reset messages
+      setMessages([]);
+      setMsgsHasMore(true);
+      oldestCursorRef.current = null;
+
+      // ✅ load session for this contact
+      try {
+        setSessionBusy(true);
+        const sess = await loadSessionForContact(c.id);
+        setActiveSession(sess);
+      } catch (e) {
+        console.error("loadSessionForContact error:", e);
+        setActiveSession(null);
+      } finally {
+        setSessionBusy(false);
+      }
+
+      // ✅ OPTIONAL: ask server for presence snapshot of this contact
+      // if your backend supports it, keep it:
+      socket.emit("inbox:presence:get", { businessId, contactId: c.id });
+    },
+    [loadSessionForContact, socket, businessId]
+  );
 
   // load latest messages (page 1 for chat)
   useEffect(() => {
@@ -180,7 +271,6 @@ export default function InboxPage() {
       return;
     }
 
-    // join chat room
     socket.emit("inbox:joinChat", {
       businessId,
       whatsappAccountId,
@@ -197,7 +287,7 @@ export default function InboxPage() {
           contactId,
           whatsappAccountId,
           take: TAKE_MSGS,
-          before: null, // latest
+          before: null,
         });
 
         if (!alive) return;
@@ -209,7 +299,6 @@ export default function InboxPage() {
 
         setMessages(sorted);
 
-        // set oldest cursor
         const oldest = sorted[0]?.createdAt || null;
         oldestCursorRef.current = oldest;
 
@@ -237,7 +326,7 @@ export default function InboxPage() {
     if (!contactId || !whatsappAccountId) return;
     if (loadingMsgs || msgsLoadingMore || !msgsHasMore) return;
 
-    const before = oldestCursorRef.current; // oldest message createdAt
+    const before = oldestCursorRef.current;
     if (!before) return;
 
     try {
@@ -247,7 +336,7 @@ export default function InboxPage() {
         contactId,
         whatsappAccountId,
         take: TAKE_MSGS,
-        before, // older than oldest
+        before,
       });
 
       const list = Array.isArray(resp) ? resp : resp?.data || [];
@@ -260,10 +349,8 @@ export default function InboxPage() {
         (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
       );
 
-      // update cursor (new oldest)
       oldestCursorRef.current = sorted[0]?.createdAt || before;
 
-      // prepend with dedupe by id
       setMessages((prev) => {
         const seen = new Set(prev.map((m) => m.id).filter(Boolean));
         const merged = [];
@@ -291,30 +378,23 @@ export default function InboxPage() {
     msgsHasMore,
   ]);
 
-  // realtime handlers (new message + status)
+  // ✅ NEW: realtime handlers (new message + status + presence + typing)
   useEffect(() => {
-    const onNew = ({ message } = {}) => {
+    const onNew = async ({ message } = {}) => {
       if (!message?.id) return;
 
-      // only current chat (keep your behavior)
+      // if not current chat -> update unread/lastMessage
       if (activeContact?.id && message.contactId !== activeContact.id) {
-        // for non-active chats, update unread + lastMessage if needed
         if (String(message.direction || "").toUpperCase() === "INBOUND") {
           setContacts((prev) =>
             prev.map((row) => {
               const cid = row?.contact?.id;
               if (!cid || cid !== message.contactId) return row;
-
               const cur = Number(row.unreadCount || 0);
-              return {
-                ...row,
-                unreadCount: cur + 1,
-                lastMessage: message,
-              };
+              return { ...row, unreadCount: cur + 1, lastMessage: message };
             })
           );
         } else {
-          // outbound sent from other places? update last
           setContacts((prev) =>
             prev.map((row) => {
               const cid = row?.contact?.id;
@@ -326,11 +406,10 @@ export default function InboxPage() {
         return;
       }
 
-      // active chat => add with dedupe
+      // active chat => add
       setMessages((prev) => {
         if (prev.some((m) => m.id === message.id)) return prev;
 
-        // replace optimistic tmp by same content (optional)
         const idx = prev.findIndex(
           (m) =>
             String(m.id || "").startsWith("tmp_") &&
@@ -346,7 +425,6 @@ export default function InboxPage() {
         return next;
       });
 
-      // also update contact list lastMessage
       setContacts((prev) =>
         prev.map((row) => {
           const cid = row?.contact?.id;
@@ -354,17 +432,25 @@ export default function InboxPage() {
           return { ...row, unreadCount: 0, lastMessage: message };
         })
       );
+
+      // ✅ refresh session (if backend created/updated session)
+      if (activeContact?.id) {
+        try {
+          const sess = await loadSessionForContact(activeContact.id);
+          setActiveSession(sess);
+        } catch (e) {
+          console.error("refresh session error:", e);
+        }
+      }
     };
 
     const onStatus = ({ messageId, status, contactId } = {}) => {
       if (!messageId) return;
 
-      // update message in active chat if it exists
       setMessages((prev) =>
         prev.map((m) => (m.id === messageId ? { ...m, status } : m))
       );
 
-      // optional update list last message status
       if (contactId) {
         setContacts((prev) =>
           prev.map((row) => {
@@ -377,14 +463,45 @@ export default function InboxPage() {
       }
     };
 
+    // ✅ Presence update
+    // payload example: { contactId, isOnline, lastSeen }
+    const onPresence = (payload = {}) => {
+      const { contactId, isOnline, lastSeen } = payload || {};
+      if (!contactId) return;
+
+      setPresenceMap((prev) => ({
+        ...prev,
+        [contactId]: {
+          isOnline: !!isOnline,
+          lastSeen: lastSeen || prev?.[contactId]?.lastSeen || null,
+        },
+      }));
+    };
+
+    // ✅ Typing update (from other user)
+    // payload example: { contactId, isTyping }
+    const onTyping = (payload = {}) => {
+      const { contactId, isTyping } = payload || {};
+      if (!contactId) return;
+
+      setTypingMap((prev) => ({ ...prev, [contactId]: !!isTyping }));
+    };
+
     socket.on("inbox:message:new", onNew);
     socket.on("inbox:message:status", onStatus);
+
+    // ✅ NEW
+    socket.on("inbox:presence", onPresence);
+    socket.on("inbox:typing", onTyping);
 
     return () => {
       socket.off("inbox:message:new", onNew);
       socket.off("inbox:message:status", onStatus);
+
+      socket.off("inbox:presence", onPresence);
+      socket.off("inbox:typing", onTyping);
     };
-  }, [socket, activeContact?.id]);
+  }, [socket, activeContact?.id, loadSessionForContact]);
 
   // send message (REST API)
   const onSend = useCallback(
@@ -395,6 +512,10 @@ export default function InboxPage() {
       const text = String(content || "").trim();
       if (!text) return;
 
+      // ✅ block send when session closed
+      const isClosed = String(activeSession?.status || "OPEN").toUpperCase() === "CLOSED";
+      if (isClosed) return;
+
       setSending(true);
 
       const tempId = "tmp_" + Date.now();
@@ -402,7 +523,7 @@ export default function InboxPage() {
         id: tempId,
         direction: "OUTBOUND",
         content: text,
-        status: "SENT", // since your enum doesn't include SENDING
+        status: "SENT",
         contactId,
         whatsappAccountId,
         createdAt: new Date().toISOString(),
@@ -416,20 +537,88 @@ export default function InboxPage() {
           contactId,
           content: text,
         });
-        // server will emit inbox:message:new and replace temp (onNew logic)
       } catch (e) {
         console.error("sendMessageApi error:", e);
         setMessages((prev) =>
-          prev.map((m) =>
-            m.id === tempId ? { ...m, status: "FAILED" } : m
-          )
+          prev.map((m) => (m.id === tempId ? { ...m, status: "FAILED" } : m))
         );
       } finally {
         setSending(false);
       }
     },
-    [activeContact?.id, whatsappAccountId]
+    [activeContact?.id, whatsappAccountId, activeSession?.status]
   );
+
+  // ✅ NEW: emit typing from agent (self typing)
+  const handleTypingEmit = useCallback(
+    (isTyping) => {
+      const contactId = activeContact?.id;
+      if (!contactId) return;
+
+      // update local instantly (optional)
+      // (we generally don't show "Typing..." for self, but safe)
+      // setTypingMap(prev => ({...prev, [contactId]: !!isTyping}))
+
+      socket.emit("inbox:typing", {
+        businessId,
+        whatsappAccountId,
+        contactId,
+        isTyping: !!isTyping,
+      });
+    },
+    [socket, businessId, whatsappAccountId, activeContact?.id]
+  );
+
+  // ✅ NEW: assign agent handler
+  const handleAssignAgent = useCallback(
+    async (agentId) => {
+      if (!activeSession?.id) return;
+      try {
+        setSessionBusy(true);
+        const updated = await assignSessionAgent({
+          sessionId: activeSession.id,
+          agentId,
+        });
+        setActiveSession(updated);
+      } catch (e) {
+        console.error("assignSessionAgent error:", e);
+      } finally {
+        setSessionBusy(false);
+      }
+    },
+    [activeSession?.id]
+  );
+
+  // ✅ NEW: close session handler
+  const handleCloseSession = useCallback(async () => {
+    if (!activeSession?.id) return;
+    try {
+      setSessionBusy(true);
+      const updated = await closeSession({
+        sessionId: activeSession.id,
+        closedByAgentId: activeSession.assignedAgentId || null,
+      });
+      setActiveSession(updated);
+    } catch (e) {
+      console.error("closeSession error:", e);
+    } finally {
+      setSessionBusy(false);
+    }
+  }, [activeSession?.id, activeSession?.assignedAgentId]);
+
+  // ✅ NEW: reopen session handler
+  const handleReopenSession = useCallback(async () => {
+    if (!activeSession?.id) return;
+    try {
+      setSessionBusy(true);
+      const updated = await reopenSession(activeSession.id);
+      setActiveSession(updated);
+    } catch (e) {
+      console.error("reopenSession error:", e);
+    } finally {
+      setSessionBusy(false);
+    }
+  }, [activeSession?.id]);
 
   if (!businessId || !whatsappAccountId) {
     return (
@@ -439,6 +628,9 @@ export default function InboxPage() {
       </div>
     );
   }
+
+  const activePresence = activeContact?.id ? presenceMap[activeContact.id] : null;
+  const activeIsTyping = activeContact?.id ? !!typingMap[activeContact.id] : false;
 
   return (
     <InboxShell
@@ -462,10 +654,22 @@ export default function InboxPage() {
           loading={loadingMsgs}
           onSend={onSend}
           sending={sending}
-          // ✅ pagination props
           onLoadOlder={loadOlderMessages}
           loadingOlder={msgsLoadingMore}
           hasMoreOlder={msgsHasMore}
+
+          // ✅ Agent + Close/Reopen
+          activeSession={activeSession}
+          agents={agents}
+          onAssignAgent={handleAssignAgent}
+          onCloseSession={handleCloseSession}
+          onReopenSession={handleReopenSession}
+          sessionBusy={sessionBusy || loadingAgents}
+
+          // ✅ NEW: Presence + Typing props
+          presence={activePresence}
+          isTyping={activeIsTyping}
+          onTyping={handleTypingEmit}
         />
       }
     />
