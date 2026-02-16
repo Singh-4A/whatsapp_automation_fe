@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Box,
   Card,
@@ -43,11 +44,17 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import DeleteIcon from "@mui/icons-material/Delete";
+import BuildIcon from "@mui/icons-material/Build";
 
 import CampaignsSkeleton from "./CampaignsSkeleton";
-
 import WhatsAppCampaignModal from "./WhatsAppCampaignForm";
-import { configureCampaign, getAllCampaigns, runCampaign, deleteCampaign, getCampaignById } from "../../api/campaignApi";
+import {
+  configureCampaign,
+  getAllCampaigns,
+  runCampaign,
+  deleteCampaign,
+  getCampaignById,
+} from "../../api/campaignApi";
 import ViewCampaignDialog from "./ViewCampaignDialog";
 
 const STATUS_OPTIONS = ["", "DRAFT", "SCHEDULED", "SENT", "FAILED"];
@@ -74,17 +81,19 @@ const fmtDate = (iso) => {
 const safeNum = (n) => (Number.isFinite(Number(n)) ? Number(n) : 0);
 
 export default function CampaignsList() {
+  const navigate = useNavigate();
+
   const [view, setView] = useState("grid");
 
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [limit] = useState(9);
+
   const [openView, setOpenView] = useState(false);
   const [viewLoading, setViewLoading] = useState(false);
   const [viewData, setViewData] = useState(null);
 
-  console.log("viewData:", viewData);
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState([]);
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
@@ -99,7 +108,7 @@ export default function CampaignsList() {
     return () => clearTimeout(t);
   }, [searchValue]);
 
-  // configure modal
+  // schedule/config dialog
   const [openCfg, setOpenCfg] = useState(false);
   const [cfgRow, setCfgRow] = useState(null);
   const [cfgName, setCfgName] = useState("");
@@ -110,14 +119,13 @@ export default function CampaignsList() {
   // running
   const [runningId, setRunningId] = useState("");
 
-  // ✅ delete confirm
+  // delete confirm
   const [openDel, setOpenDel] = useState(false);
   const [delRow, setDelRow] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
   const total = meta?.total || 0;
   const totalPages = Math.max(meta?.totalPages || 1, 1);
-
   const headerRightCount = useMemo(() => `${total} campaigns`, [total]);
 
   const fetchData = async ({ p = page, s = status, query = q } = {}) => {
@@ -148,7 +156,7 @@ export default function CampaignsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
-  const openConfigure = (row) => {
+  const openSchedule = (row) => {
     setCfgRow(row);
     setCfgName(row?.name || "");
     setCfgStatus(row?.status || "DRAFT");
@@ -164,9 +172,7 @@ export default function CampaignsList() {
       setViewData(null);
 
       const resp = await getCampaignById(row.id);
-
-      // ✅ handle both shapes
-      const campaign = resp?.data?.data || resp?.data || resp;
+      const campaign = resp?.data?.data || resp?.data || resp; // handle both shapes
       setViewData(campaign || null);
     } catch (e) {
       console.error("VIEW API ERROR:", e);
@@ -176,9 +182,30 @@ export default function CampaignsList() {
     }
   };
 
+  // ✅ NEW: Configure Campaign (Builder) -> use FLOW ID as builderId
+  // URL: /campaigns/campaign-builder/:flowId?campaignId=...&businessId=...
+  const openCampaignBuilder = (row) => {
+    const builderId = row?.flowId || row?.flow?.id; // ✅ your API provides flowId
+    const campaignId = row?.id;
+    const businessId = row?.business?.id;
 
+    if (!builderId || !campaignId || !businessId) {
+      console.warn("Missing builderId/campaignId/businessId", {
+        builderId,
+        campaignId,
+        businessId,
+      });
+      return;
+    }
 
-  const saveConfigure = async () => {
+    const qs = new URLSearchParams();
+    qs.set("campaignId", campaignId);
+    qs.set("businessId", businessId);
+
+    navigate(`/campaigns/campaign-builder/${builderId}?${qs.toString()}`);
+  };
+
+  const scheduleCampaign = async () => {
     if (!cfgRow?.id) return;
     try {
       setSavingCfg(true);
@@ -186,9 +213,7 @@ export default function CampaignsList() {
       await configureCampaign(cfgRow.id, {
         name: cfgName,
         status: cfgStatus,
-        scheduledAt: cfgScheduledAt
-          ? new Date(cfgScheduledAt).toISOString()
-          : null,
+        scheduledAt: cfgScheduledAt ? new Date(cfgScheduledAt).toISOString() : null,
       });
 
       setOpenCfg(false);
@@ -213,7 +238,6 @@ export default function CampaignsList() {
     }
   };
 
-  // ✅ DELETE flow
   const askDelete = (row) => {
     setDelRow(row);
     setOpenDel(true);
@@ -227,7 +251,6 @@ export default function CampaignsList() {
       setOpenDel(false);
       setDelRow(null);
 
-      // if last item deleted on page, move back page if needed
       const willBeEmpty = rows.length === 1 && page > 1;
       const nextPage = willBeEmpty ? page - 1 : page;
       if (willBeEmpty) setPage(nextPage);
@@ -412,14 +435,13 @@ export default function CampaignsList() {
                       />
                       <Chip
                         size="small"
-                        label={c?.template?.name || "Template"}
+                        label={c?.template?.name || (c?.type === "FLOW" ? c?.flow?.name || "Flow" : "Template")}
                         sx={{ bgcolor: "rgba(0,0,0,0.06)", fontWeight: 700 }}
                       />
                     </>
                   )}
                 </Stack>
 
-                {/* ✅ COUNTS in CARD */}
                 <Box sx={{ mt: 1.2 }}>
                   <CountsInline c={c} loading={loading} />
                 </Box>
@@ -433,20 +455,37 @@ export default function CampaignsList() {
                   </Typography>
                 </Box>
 
-                {/* ✅ Actions: View + Configure + Run + Delete */}
+                {/* Actions */}
                 <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1.2 }}>
                   <Tooltip title="View">
                     <span>
-                      <IconButton size="small" disabled={loading} onClick={() => openViewModal(c)}
-                      >
+                      <IconButton size="small" disabled={loading} onClick={() => openViewModal(c)}>
                         <VisibilityIcon fontSize="small" />
                       </IconButton>
                     </span>
                   </Tooltip>
 
-                  <Tooltip title="Configure">
+                  {/* ✅ NEW: Configure Campaign -> Builder (flowId) */}
+                  <Tooltip title="Configure Campaign (Builder)">
                     <span>
-                      <IconButton size="small" disabled={loading} onClick={() => openConfigure(c)}>
+                      <IconButton
+                        size="small"
+                        disabled={loading || !c?.flowId}
+                        onClick={() => openCampaignBuilder(c)}
+                        sx={{
+                          bgcolor: "rgba(2, 136, 209, 0.10)",
+                          border: "1px solid rgba(2, 136, 209, 0.22)",
+                          "&:hover": { bgcolor: "rgba(2, 136, 209, 0.16)" },
+                        }}
+                      >
+                        <BuildIcon fontSize="small" sx={{ color: "#0288d1" }} />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+
+                  <Tooltip title="Configure (Dialog)">
+                    <span>
+                      <IconButton size="small" disabled={loading} onClick={() => openSchedule(c)}>
                         <SettingsIcon fontSize="small" />
                       </IconButton>
                     </span>
@@ -498,7 +537,7 @@ export default function CampaignsList() {
               <TableRow>
                 <TableCell sx={{ fontWeight: 800 }}>Name</TableCell>
                 <TableCell sx={{ fontWeight: 800 }}>Business</TableCell>
-                <TableCell sx={{ fontWeight: 800 }}>Template</TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>Template / Flow</TableCell>
                 <TableCell sx={{ fontWeight: 800 }}>Status</TableCell>
                 <TableCell sx={{ fontWeight: 800 }}>Counts</TableCell>
                 <TableCell sx={{ fontWeight: 800 }}>Scheduled</TableCell>
@@ -516,7 +555,15 @@ export default function CampaignsList() {
                     {loading ? <Skeleton width={180} /> : c?.name || "—"}
                   </TableCell>
                   <TableCell>{loading ? <Skeleton width={140} /> : c?.business?.name || "—"}</TableCell>
-                  <TableCell>{loading ? <Skeleton width={140} /> : c?.template?.name || "—"}</TableCell>
+                  <TableCell>
+                    {loading ? (
+                      <Skeleton width={140} />
+                    ) : c?.type === "FLOW" ? (
+                      c?.flow?.name || "Flow"
+                    ) : (
+                      c?.template?.name || "—"
+                    )}
+                  </TableCell>
                   <TableCell>
                     {loading ? (
                       <Skeleton width={90} height={26} />
@@ -529,7 +576,6 @@ export default function CampaignsList() {
                     )}
                   </TableCell>
 
-                  {/* ✅ COUNTS in TABLE */}
                   <TableCell>
                     <CountsInline c={c} loading={loading} />
                   </TableCell>
@@ -541,15 +587,28 @@ export default function CampaignsList() {
                     <Stack direction="row" spacing={1} justifyContent="flex-end">
                       <Tooltip title="View">
                         <span>
-                          <IconButton size="small" disabled={loading} onClick={() => console.log("view", c?.id)}>
+                          <IconButton size="small" disabled={loading} onClick={() => openViewModal(c)}>
                             <VisibilityIcon fontSize="small" />
                           </IconButton>
                         </span>
                       </Tooltip>
 
-                      <Tooltip title="Configure">
+                      {/* ✅ NEW: Builder */}
+                      <Tooltip title="Configure Campaign (Builder)">
                         <span>
-                          <IconButton size="small" disabled={loading} onClick={() => openConfigure(c)}>
+                          <IconButton
+                            size="small"
+                            disabled={loading || !c?.flowId}
+                            onClick={() => openCampaignBuilder(c)}
+                          >
+                            <BuildIcon fontSize="small" sx={{ color: "#0288d1" }} />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+
+                      <Tooltip title="Configure (Dialog)">
+                        <span>
+                          <IconButton size="small" disabled={loading} onClick={() => openSchedule(c)}>
                             <SettingsIcon fontSize="small" />
                           </IconButton>
                         </span>
@@ -595,12 +654,12 @@ export default function CampaignsList() {
         />
       </Stack>
 
-      {/* ✅ Create Modal */}
+      {/* Create Modal */}
       <WhatsAppCampaignModal open={open} onClose={handleClose} />
 
-      {/* ✅ Configure Modal */}
+      {/* schedule Modal */}
       <Dialog open={openCfg} onClose={() => setOpenCfg(false)} fullWidth maxWidth="sm">
-        <DialogTitle sx={{ fontWeight: 900 }}>Configure Campaign</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 900 }}>Schedule Campaign</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           <Stack spacing={2} sx={{ mt: 1 }}>
             <TextField
@@ -633,8 +692,16 @@ export default function CampaignsList() {
               fullWidth
             />
             <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
-              Business: <b>{cfgRow?.business?.name || "-"}</b> • Template:{" "}
-              <b>{cfgRow?.template?.name || "-"}</b>
+              Business: <b>{cfgRow?.business?.name || "-"}</b> •{" "}
+              {cfgRow?.type === "FLOW" ? (
+                <>
+                  Flow: <b>{cfgRow?.flow?.name || "-"}</b>
+                </>
+              ) : (
+                <>
+                  Template: <b>{cfgRow?.template?.name || "-"}</b>
+                </>
+              )}
             </Typography>
           </Stack>
         </DialogContent>
@@ -644,7 +711,7 @@ export default function CampaignsList() {
           </Button>
           <Button
             variant="contained"
-            onClick={saveConfigure}
+            onClick={scheduleCampaign}
             disabled={savingCfg}
             sx={{
               textTransform: "none",
@@ -657,6 +724,7 @@ export default function CampaignsList() {
           </Button>
         </DialogActions>
       </Dialog>
+
       <ViewCampaignDialog
         open={openView}
         onClose={() => setOpenView(false)}
@@ -664,7 +732,7 @@ export default function CampaignsList() {
         data={viewData}
       />
 
-      {/* ✅ Delete Confirm Dialog */}
+      {/* Delete Confirm Dialog */}
       <Dialog open={openDel} onClose={() => (!deleting ? setOpenDel(false) : null)} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 900 }}>Delete Campaign</DialogTitle>
         <DialogContent sx={{ pt: 1.5 }}>
