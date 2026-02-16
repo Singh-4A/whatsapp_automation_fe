@@ -19,12 +19,17 @@ import StorefrontRoundedIcon from "@mui/icons-material/StorefrontRounded";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import CampaignRoundedIcon from "@mui/icons-material/CampaignRounded";
-import AccountTreeRoundedIcon from "@mui/icons-material/AccountTreeRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
-import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import ListAltRoundedIcon from "@mui/icons-material/ListAltRounded";
+
+import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded";
+
+
+// ✅ NEW ICONS
+import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
+import ForumRoundedIcon from "@mui/icons-material/ForumRounded";
 
 const links = [
   { to: "/dashboard", label: "Dashboard", icon: <DashboardRoundedIcon /> },
@@ -34,7 +39,11 @@ const links = [
     label: "Business",
     icon: <StorefrontRoundedIcon />,
     children: [
-      { to: "/business", label: "Business List", icon: <ListAltRoundedIcon fontSize="small" /> },
+      {
+        to: "/business",
+        label: "Business List",
+        icon: <ListAltRoundedIcon fontSize="small" />,
+      },
     ],
   },
 
@@ -45,7 +54,11 @@ const links = [
     label: "Templates",
     icon: <DescriptionRoundedIcon />,
     children: [
-      { to: "/templates", label: "Template List", icon: <ListAltRoundedIcon fontSize="small" /> },
+      {
+        to: "/templates",
+        label: "Template List",
+        icon: <ListAltRoundedIcon fontSize="small" />,
+      },
     ],
   },
 
@@ -54,22 +67,38 @@ const links = [
     label: "Campaigns",
     icon: <CampaignRoundedIcon />,
     children: [
-      { to: "/campaigns", label: "Campaign List", icon: <ListAltRoundedIcon fontSize="small" /> },
+      {
+        to: "/campaigns",
+        label: "Campaign List",
+        icon: <ListAltRoundedIcon fontSize="small" />,
+      },
       // { to: "/campaigns/create", label: "Create Campaign", icon: <AddRoundedIcon fontSize="small" /> },
     ],
   },
 
-  { to: "/chatbot", label: "Chatbot", icon: <AccountTreeRoundedIcon /> },
+  // ✅ UPDATED: Chat becomes collapsible with children
+  {
+    to: "/chatbot-inbox",
+    label: "Chat",
+    icon: <QuestionAnswerRoundedIcon />,
+    children: [
+      {
+        to: "/chat",
+        label: "Flows",
+        icon: <QuestionAnswerRoundedIcon fontSize="small" />,
+      },
+      { to: "/inbox", label: "Inbox", icon: <ForumRoundedIcon fontSize="small" /> },
+      {
+        to: "/chatbot-inbox",
+        label: "Chatbot Inbox",
+        icon: <SmartToyRoundedIcon fontSize="small" />,
+      },
+    ],
+  },
 ];
 
-// ✅ Reusable Collapsible Item (Business / Templates / Campaigns)
-function CollapsibleNavItem({
-  item,
-  isRouteActive,
-  open,
-  setOpen,
-  onNavigate,
-}) {
+// ✅ Reusable Collapsible Item (Business / Templates / Campaigns / Chat)
+function CollapsibleNavItem({ item, isRouteActive, open, setOpen, onNavigate }) {
   return (
     <Box key={item.to}>
       <ListItemButton
@@ -174,21 +203,43 @@ export default function SidebarMui({ onLogout, onNavigate }) {
 
   // ✅ Route matches
   const isBusinessRoute = useMemo(() => {
-    return location.pathname === "/business" || location.pathname.startsWith("/business/");
+    return (
+      location.pathname === "/business" ||
+      location.pathname.startsWith("/business/")
+    );
   }, [location.pathname]);
 
   const isTemplatesRoute = useMemo(() => {
-    return location.pathname === "/templates" || location.pathname.startsWith("/templates/");
+    return (
+      location.pathname === "/templates" ||
+      location.pathname.startsWith("/templates/")
+    );
   }, [location.pathname]);
 
   const isCampaignsRoute = useMemo(() => {
-    return location.pathname === "/campaigns" || location.pathname.startsWith("/campaigns/");
+    return (
+      location.pathname === "/campaigns" ||
+      location.pathname.startsWith("/campaigns/")
+    );
+  }, [location.pathname]);
+
+  // ✅ NEW: Chat block is active for /chat + /inbox + /chatbot-inbox
+  const isChatRoute = useMemo(() => {
+    return (
+      location.pathname === "/chat" ||
+      location.pathname.startsWith("/chat/") ||
+      location.pathname === "/inbox" ||
+      location.pathname.startsWith("/inbox") ||
+      location.pathname === "/chatbot-inbox" ||
+      location.pathname.startsWith("/chatbot-inbox")
+    );
   }, [location.pathname]);
 
   // ✅ Open states
   const [openBusiness, setOpenBusiness] = useState(isBusinessRoute);
   const [openTemplates, setOpenTemplates] = useState(isTemplatesRoute);
   const [openCampaigns, setOpenCampaigns] = useState(isCampaignsRoute);
+  const [openChat, setOpenChat] = useState(isChatRoute);
 
   // ✅ auto open when route active
   useEffect(() => {
@@ -203,6 +254,10 @@ export default function SidebarMui({ onLogout, onNavigate }) {
     if (isCampaignsRoute) setOpenCampaigns(true);
   }, [isCampaignsRoute]);
 
+  useEffect(() => {
+    if (isChatRoute) setOpenChat(true);
+  }, [isChatRoute]);
+
   return (
     <Box
       sx={{
@@ -216,7 +271,15 @@ export default function SidebarMui({ onLogout, onNavigate }) {
       }}
     >
       {/* Brand */}
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.2, px: 1, py: 1 }}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 1.2,
+          px: 1,
+          py: 1,
+        }}
+      >
         <Avatar
           sx={{
             bgcolor: "primary.main",
@@ -280,6 +343,19 @@ export default function SidebarMui({ onLogout, onNavigate }) {
                 isRouteActive={isCampaignsRoute}
                 open={openCampaigns}
                 setOpen={setOpenCampaigns}
+                onNavigate={onNavigate}
+              />
+            );
+          }
+
+          if (hasChildren && l.to === "/chat") {
+            return (
+              <CollapsibleNavItem
+                key={l.to}
+                item={l}
+                isRouteActive={isChatRoute}
+                open={openChat}
+                setOpen={setOpenChat}
                 onNavigate={onNavigate}
               />
             );

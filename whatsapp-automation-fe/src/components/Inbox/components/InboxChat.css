@@ -1,0 +1,288 @@
+/* ---------- Root layout (IMPORTANT for scroll) ---------- */
+.wa-chat {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #eae6df;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+/* ---------- Header ---------- */
+.wa-header {
+  height: 64px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #f0f2f5;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.wa-h-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wa-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: #d1d5db;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #111827;
+  flex: 0 0 auto;
+}
+
+.wa-h-meta {
+  min-width: 0;
+}
+
+.wa-name {
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wa-sub {
+  font-size: 12px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wa-h-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wa-search-wrap {
+  width: 320px;
+  max-width: 38vw;
+}
+
+.wa-search {
+  width: 100%;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  padding: 0 12px;
+  outline: none;
+}
+
+/* ---------- Body (ONLY this scrolls) ---------- */
+.wa-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0; /* ✅ must for scrolling inside flex */
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 14px 18px;
+}
+
+/* background like WhatsApp */
+.wa-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 10% 20%, rgba(59, 130, 246, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 80% 10%, rgba(168, 85, 247, 0.10) 0%, transparent 45%),
+    radial-gradient(circle at 20% 90%, rgba(34, 197, 94, 0.07) 0%, transparent 40%);
+  pointer-events: none; /* ✅ don't block scroll/click */
+}
+
+.wa-body-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wa-loading,
+.wa-nomsg {
+  text-align: center;
+  margin-top: 30px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* ---------- Footer ---------- */
+.wa-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #f0f2f5;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.wa-input-wrap {
+  flex: 1;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+
+.wa-input {
+  width: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  line-height: 18px;
+  max-height: 90px;
+}
+
+.wa-send {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: none;
+  background: #22c55e;
+  color: #ffffff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.wa-send:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* ---------- Message rows ---------- */
+.wa-row {
+  display: flex;
+  width: 100%;
+}
+
+.wa-row.in {
+  justify-content: flex-start;
+}
+
+.wa-row.out {
+  justify-content: flex-end;
+}
+
+/* ---------- Bubbles ---------- */
+.wa-bubble {
+  max-width: min(520px, 74%);
+  padding: 10px 12px 8px;
+  border-radius: 14px;
+  position: relative;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+  word-break: break-word;
+}
+
+.wa-bubble.in {
+  background: #ffffff;
+  border-top-left-radius: 6px;
+}
+
+.wa-bubble.out {
+  background: #d9fdd3; /* WhatsApp outgoing green */
+  border-top-right-radius: 6px;
+}
+
+/* text */
+.wa-text {
+  font-size: 14px;
+  color: #0f172a;
+  white-space: pre-wrap;
+}
+
+/* meta bottom-right like WhatsApp */
+.wa-meta {
+  margin-top: 6px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.wa-time {
+  opacity: 0.95;
+}
+
+/* ticks */
+.wa-ticks {
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: -1px; /* makes ✓✓ look tight like WhatsApp */
+  transform: translateY(0.5px);
+}
+
+.wa-ticks-gray {
+  color: #64748b;
+}
+
+.wa-ticks-blue {
+  color: #34b7f1; /* WhatsApp blue */
+  font-weight: 800;
+}
+
+.wa-sending {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.wa-failed {
+  color: #ef4444;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ---------- Empty state ---------- */
+.wa-empty {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: #f8fafc;
+}
+
+.wa-empty-card {
+  width: min(520px, 92%);
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  border-radius: 16px;
+  padding: 18px;
+  text-align: center;
+}
+
+.wa-empty-title {
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 6px;
+}
+
+.wa-empty-sub {
+  color: #64748b;
+  font-weight: 600;
+}
+
+/* ---------- Mobile tweaks ---------- */
+@media (max-width: 768px) {
+  .wa-search-wrap {
+    display: none;
+  }
+  .wa-bubble {
+    max-width: 84%;
+  }
+}
