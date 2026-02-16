@@ -95,7 +95,7 @@ export default function ChatPanel({
         <div className="wa-empty-card">
           <div className="wa-empty-title">Select a chat</div>
           <div className="wa-empty-sub">
-            Left side se contact select karo to messages dikh jayenge.
+            Select a contact from the left side to view the messages.
           </div>
         </div>
       </div>
