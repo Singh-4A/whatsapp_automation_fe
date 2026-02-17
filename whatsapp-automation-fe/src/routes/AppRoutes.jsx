@@ -29,6 +29,7 @@ import CampaignsList from "../components/pages/Campaigns/Campaignslist";
 import ChatbotFlowBuilder from "../components/pages/ChatbotFlow/ChatbotFlowBuilder";
 import InboxPage from "../components/Inbox/InboxPage";
 import AgentManagementPage from "../components/Inbox/AgentManagementPage.jsx/AgentManagementPage";
+import UsersPage from "../components/UserManagement/UsersPage";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -101,6 +102,9 @@ export default function AppRoutes() {
         <Route path="/inbox" element={<InboxPage />} />
         <Route path="/chatbot-inbox" element={<InboxPage />} />
       <Route path="/agents" element={<AgentManagementPage />} />
+      <Route path="/user-management" element={<UsersPage />} />
+
+      
 
         {/* <Route path="/chatbot" element={<Chatbot />} /> */}
       </Route>

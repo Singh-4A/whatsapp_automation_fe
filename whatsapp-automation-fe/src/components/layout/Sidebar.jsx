@@ -23,6 +23,7 @@ import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import ListAltRoundedIcon from "@mui/icons-material/ListAltRounded";
+import AddRoundedIcon from "@mui/icons-material/AddRounded";
 
 import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded";
 
@@ -88,6 +89,13 @@ const links = [
     to: "/agents",
     label: "Agents",
     icon: <SmartToyRoundedIcon />,
+  
+  },
+
+   {
+    to: "/user-management",
+    label: "User Management",
+    icon: <AddRoundedIcon />,
   
   },
 ];
