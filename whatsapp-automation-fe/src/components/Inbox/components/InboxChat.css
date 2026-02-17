@@ -286,3 +286,12 @@
     max-width: 84%;
   }
 }
+
+/* ✅ MOBILE FIXES */
+@media (max-width: 900px) {
+  .wa-chat { height: 100vh; border-radius: 0 !important; }
+  .wa-header { padding: 10px 10px !important; }
+  .wa-body { height: calc(100vh - 120px) !important; } /* header+footer adjust */
+  .wa-footer { padding: 10px !important; }
+  .wa-search-wrap { max-width: 160px; }
+}

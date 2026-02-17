@@ -1,30 +1,44 @@
-import React, { useMemo, useRef, useCallback } from "react";
-import {
-  Box,
-  Typography,
-  TextField,
-  InputAdornment,
-  Avatar,
-  Badge,
-  List,
-  ListItemButton,
-  Divider,
-} from "@mui/material";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import React, { useMemo, useCallback } from "react";
+import "./ContactsPanel.css";
 
-const fmtTime = (d) => {
-  if (!d) return "";
-  const dt = new Date(d);
-  return dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-};
+function isSameDay(a, b) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
 
-const initials = (nameOrPhone = "") => {
-  const s = String(nameOrPhone || "").trim();
-  if (!s) return "?";
-  const parts = s.split(" ").filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-};
+function startOfDay(d) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function labelForDate(dt) {
+  if (!dt) return "Earlier";
+  const now = new Date();
+  const d = new Date(dt);
+  if (isNaN(d.getTime())) return "Earlier";
+
+  const today = startOfDay(now);
+  const that = startOfDay(d);
+
+  const diffDays = Math.round((today - that) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  return "Earlier";
+}
+
+function formatTime(dt) {
+  // ✅ IMPORTANT: prevent epoch time showing as 05:30 AM
+  if (!dt) return "";
+
+  const d = new Date(dt);
+  if (isNaN(d.getTime())) return "";
+
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 
 export default function ContactsPanel({
   q,
@@ -33,179 +47,138 @@ export default function ContactsPanel({
   activeContactId,
   onPickContact,
   loading,
-  // ✅ pagination props
-  onLoadMore,
-  hasMore,
   loadingMore,
+  hasMore,
+  onLoadMore,
 }) {
-  const list = useMemo(() => {
-    return Array.isArray(contacts) ? contacts.filter((x) => x?.contact?.id) : [];
-  }, [contacts]);
+  // ✅ normalize rows (your API returns row.contact + row.lastMessage + unreadCount)
+  const rows = Array.isArray(contacts) ? contacts : [];
 
-  const scrollRef = useRef(null);
+  const grouped = useMemo(() => {
+    const buckets = { Today: [], Yesterday: [], Earlier: [] };
 
-  const onScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
+    for (const row of rows) {
+      const msgDate =
+        row?.lastMessage?.createdAt ||
+        row?.lastMessageAt ||
+        row?.updatedAt ||
+        row?.createdAt ||
+        null;
 
-    const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 80;
-    if (nearBottom && hasMore && !loadingMore && !loading) {
-      onLoadMore?.();
+      const label = labelForDate(msgDate);
+      if (!buckets[label]) buckets[label] = [];
+      buckets[label].push({ ...row, __msgDate: msgDate });
     }
-  }, [hasMore, loadingMore, loading, onLoadMore]);
+
+    // sort each bucket by latest first
+  Object.keys(buckets).forEach((k) => {
+  buckets[k].sort((a, b) => {
+    const ta = a.__msgDate ? new Date(a.__msgDate).getTime() : -Infinity;
+    const tb = b.__msgDate ? new Date(b.__msgDate).getTime() : -Infinity;
+    return tb - ta; // latest first, no-date last
+  });
+});
+
+    return buckets;
+  }, [rows]);
+
+  const handleScroll = useCallback(
+    (e) => {
+      const el = e.currentTarget;
+      if (!hasMore || loadingMore || loading) return;
+
+      // near bottom => load more
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
+        onLoadMore?.();
+      }
+    },
+    [hasMore, loadingMore, loading, onLoadMore]
+  );
+
+  const renderRow = (row) => {
+    const c = row?.contact || {};
+    const isActive = c?.id && c.id === activeContactId;
+    const name = c?.name || c?.phone || "Unknown";
+    const phone = c?.phone || "";
+    const unread = Number(row?.unreadCount || 0);
+    const last = row?.lastMessage?.content || "";
+    const time = formatTime(row.__msgDate);
+
+    return (
+      <button
+        key={c?.id || phone || Math.random()}
+        className={`cp-row ${isActive ? "active" : ""}`}
+        onClick={() => onPickContact?.(c)}
+        type="button"
+      >
+        <div className="cp-avatar">
+          {(name || "U").slice(0, 1).toUpperCase()}
+        </div>
+
+        <div className="cp-mid">
+          <div className="cp-top">
+            <div className="cp-name">{name}</div>
+            <div className="cp-time">{time}</div>
+          </div>
+
+          <div className="cp-sub">
+            <div className="cp-last">{last ? last : phone}</div>
+            {unread > 0 ? <div className="cp-unread">{unread}</div> : null}
+          </div>
+        </div>
+      </button>
+    );
+  };
+
+  const renderSection = (title) => {
+    const list = grouped[title] || [];
+    if (!list.length) return null;
+
+    return (
+      <div className="cp-section" key={title}>
+        <div className="cp-section-title">{title}</div>
+        <div className="cp-list">{list.map(renderRow)}</div>
+      </div>
+    );
+  };
 
   return (
-    <Box sx={{ height: "100%", display: "flex", flexDirection: "column", minHeight: 0 }}>
-      <Box sx={{ p: 2, pb: 1.2 }}>
-        <Typography sx={{ fontWeight: 900, fontSize: 22, color: "#0F172A" }}>
-          Inbox
-        </Typography>
-        <Typography sx={{ fontSize: 12.5, color: "#64748B", mt: 0.2 }}>
-          Contacts & recent chats
-        </Typography>
+    <div className="cp">
+      <div className="cp-header">
+        <div className="cp-title">Inbox</div>
+        <div className="cp-subtitle">Contacts & recent chats</div>
 
-        <TextField
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name / phone"
-          fullWidth
-          size="small"
-          sx={{ mt: 1.6 }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchRoundedIcon sx={{ color: "#94A3B8" }} />
-              </InputAdornment>
-            ),
-          }}
-        />
-      </Box>
+        <div className="cp-search-wrap">
+          <input
+            className="cp-search"
+            value={q || ""}
+            onChange={(e) => setQ?.(e.target.value)}
+            placeholder="Search name / phone"
+          />
+        </div>
+      </div>
 
-      <Divider />
-
-      <Box
-        ref={scrollRef}
-        onScroll={onScroll}
-        sx={{ flex: 1, overflow: "auto", minHeight: 0 }}
-      >
+      <div className="cp-body" onScroll={handleScroll}>
         {loading ? (
-          <Box sx={{ p: 2 }}>
-            <Typography sx={{ color: "#64748B", fontSize: 13 }}>
-              Loading...
-            </Typography>
-          </Box>
-        ) : list.length === 0 ? (
-          <Box sx={{ p: 2 }}>
-            <Typography sx={{ color: "#64748B", fontSize: 13 }}>
-              No contacts found
-            </Typography>
-          </Box>
+          <div className="cp-empty">Loading…</div>
+        ) : rows.length === 0 ? (
+          <div className="cp-empty">No contacts found</div>
         ) : (
           <>
-            <List sx={{ p: 1 }}>
-              {list.map((row) => {
-                const c = row.contact;
-                const last = row.lastMessage;
-                const isActive = c.id === activeContactId;
-                const unread = Number(row.unreadCount || 0);
+            {renderSection("Today")}
+            {renderSection("Yesterday")}
+            {renderSection("Earlier")}
 
-                return (
-                  <ListItemButton
-                    key={c.id}
-                    onClick={() => onPickContact(c)}
-                    sx={{
-                      borderRadius: 3,
-                      mb: 0.8,
-                      alignItems: "center",
-                      bgcolor: isActive ? "rgba(16,185,129,0.10)" : "transparent",
-                      border: isActive
-                        ? "1px solid rgba(16,185,129,0.25)"
-                        : "1px solid transparent",
-                      "&:hover": { bgcolor: "rgba(2,6,23,0.04)" },
-                    }}
-                  >
-                    <Badge
-                      color="error"
-                      badgeContent={unread > 99 ? "99+" : unread}
-                      invisible={unread === 0}
-                    >
-                      <Avatar
-                        sx={{
-                          width: 42,
-                          height: 42,
-                          bgcolor: "#E2E8F0",
-                          color: "#0F172A",
-                          fontWeight: 800,
-                        }}
-                      >
-                        {initials(c.name || c.phone)}
-                      </Avatar>
-                    </Badge>
-
-                    <Box sx={{ ml: 1.2, flex: 1, minWidth: 0 }}>
-                      <Box
-                        sx={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          gap: 1,
-                        }}
-                      >
-                        <Typography
-                          sx={{
-                            fontWeight: 800,
-                            fontSize: 14,
-                            color: "#0F172A",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {c.name || c.phone}
-                        </Typography>
-
-                        <Typography sx={{ fontSize: 12, color: "#64748B" }}>
-                          {fmtTime(last?.createdAt)}
-                        </Typography>
-                      </Box>
-
-                      <Typography
-                        sx={{
-                          fontSize: 12.5,
-                          color: "#64748B",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          mt: 0.2,
-                        }}
-                      >
-                        {last
-                          ? (last.direction === "OUTBOUND" ? "You: " : "") +
-                            (last.content || "")
-                          : "—"}
-                      </Typography>
-                    </Box>
-                  </ListItemButton>
-                );
-              })}
-            </List>
-
-            {/* ✅ loader bottom */}
-            {loadingMore ? (
-              <Box sx={{ p: 1.5, textAlign: "center" }}>
-                <Typography sx={{ fontSize: 12.5, color: "#64748B" }}>
-                  Loading more...
-                </Typography>
-              </Box>
-            ) : !hasMore ? (
-              <Box sx={{ p: 1.5, textAlign: "center" }}>
-                <Typography sx={{ fontSize: 12.5, color: "#94A3B8" }}>
-                  No more contacts
-                </Typography>
-              </Box>
-            ) : null}
+            {hasMore ? (
+              <div className="cp-more">
+                {loadingMore ? "Loading more…" : "Scroll to load more"}
+              </div>
+            ) : (
+              <div className="cp-more muted">No more contacts</div>
+            )}
           </>
         )}
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 }

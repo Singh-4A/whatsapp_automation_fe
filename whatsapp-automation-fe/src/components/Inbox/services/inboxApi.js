@@ -18,14 +18,25 @@ export const getWhatsAppByBusiness = async (businessId) => {
 
 // -------------------- INBOX --------------------
 
-export async function fetchContacts({ businessId, whatsappAccountId, q, page = 1, take = 20 }) {
+export async function fetchContacts({
+  businessId,
+  whatsappAccountId,
+  q,
+  page = 1,
+  take = 20,
+}) {
   const { data } = await api.get("/inbox/contacts", {
     params: { businessId, whatsappAccountId, q, page, take },
   });
   return data?.data ?? data ?? [];
 }
 
-export async function fetchMessages({ contactId, whatsappAccountId, take = 20, before = null }) {
+export async function fetchMessages({
+  contactId,
+  whatsappAccountId,
+  take = 20,
+  before = null,
+}) {
   const { data } = await api.get("/inbox/messages", {
     params: { contactId, whatsappAccountId, take, before },
   });
@@ -59,21 +70,34 @@ export async function fetchSessions({ businessId, status = "OPEN", contactId }) 
 
 // ✅ assign agent to session
 export async function assignSessionAgent({ sessionId, agentId }) {
-  // ⚠️ change url if your backend differs
-  const { data } = await api.patch(`/chat/sessions/${sessionId}/assign`, { agentId });
+  const { data } = await api.patch(`/chat/sessions/${sessionId}/assign`, {
+    agentId,
+  });
   return data?.data ?? data;
 }
 
-// ✅ close session
+// ✅ close session (UI close)
 export async function closeSession({ sessionId }) {
-  // ⚠️ change url if your backend differs
   const { data } = await api.patch(`/chat/sessions/${sessionId}/close`);
   return data?.data ?? data;
 }
 
 // ✅ reopen session
 export async function reopenSession(sessionId) {
-  // ⚠️ change url if your backend differs
   const { data } = await api.patch(`/chat/sessions/${sessionId}/reopen`);
+  return data?.data ?? data;
+}
+
+// -------------------- ✅ NEW: BOT PAUSE/RESUME --------------------
+
+// ✅ Pause bot (human takeover)
+export async function pauseBotForContact({ businessId, contactId }) {
+  const { data } = await api.post(`/agents/pause-bot`, { businessId, contactId });
+  return data?.data ?? data;
+}
+
+// ✅ Resume bot
+export async function resumeBotForContact({ businessId, contactId }) {
+  const { data } = await api.post(`/agents/resume-bot`, { businessId, contactId });
   return data?.data ?? data;
 }

@@ -22,9 +22,13 @@ export default function ChatPanel({
   presence,
   isTyping,
   onTyping,
+
+  // ✅ ADDED
+  isMobile = false,
+  onBack,
 }) {
   const [text, setText] = useState("");
-  const [search, setSearch] = useState(""); // ✅ chat search text
+  const [search, setSearch] = useState("");
   const bodyRef = useRef(null);
 
   const canChat = !!activeContact?.id;
@@ -129,7 +133,6 @@ export default function ChatPanel({
     typingTimerRef.current = null;
   }, [activeContact?.id, activeSession?.id]);
 
-  // ✅ search filter
   const filteredMessages = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return messages || [];
@@ -156,7 +159,6 @@ export default function ChatPanel({
     }
   };
 
-  // ✅ Pass sessionId properly
   const onChangeAgent = async (e) => {
     const agentId = e.target.value || "";
     if (!activeSession?.id || isClosed) return;
@@ -168,19 +170,17 @@ export default function ChatPanel({
     }
   };
 
+  const handleClose = () => {
+    if (!activeSession?.id || isClosed) return;
+    if (onCloseSession?.length >= 1) onCloseSession(activeSession.id);
+    else onCloseSession?.();
+  };
 
-const handleClose = () => {
-  if (!activeSession?.id || isClosed) return;
-  if (onCloseSession?.length >= 1) onCloseSession(activeSession.id);
-  else onCloseSession?.();
-};
-
-const handleReopen = () => {
-  if (!activeSession?.id || !isClosed) return;
-  if (onReopenSession?.length >= 1) onReopenSession(activeSession.id);
-  else onReopenSession?.();
-};
-
+  const handleReopen = () => {
+    if (!activeSession?.id || !isClosed) return;
+    if (onReopenSession?.length >= 1) onReopenSession(activeSession.id);
+    else onReopenSession?.();
+  };
 
   if (!activeContact?.id) {
     return (
@@ -197,22 +197,41 @@ const handleReopen = () => {
 
   return (
     <div className="wa-chat">
+      {/* ✅ HEADER */}
       <div className="wa-header">
-        <div className="wa-h-left">
+        <div className="wa-h-left" style={{ gap: 10 }}>
+          {/* ✅ Mobile back */}
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={onBack}
+              style={{
+                height: 34,
+                padding: "0 10px",
+                borderRadius: 10,
+                border: "1px solid #e2e8f0",
+                background: "#fff",
+                fontWeight: 800,
+                cursor: "pointer",
+              }}
+            >
+              ← Back
+            </button>
+          ) : null}
+
           <div className="wa-avatar">
             {(activeContact?.name || "U").slice(0, 1).toUpperCase()}
           </div>
+
           <div className="wa-h-meta">
             <div className="wa-name">{activeContact?.name || "Unknown"}</div>
             <div className="wa-sub">{headerSub}</div>
           </div>
         </div>
 
-        <div
-          className="wa-h-right"
-          style={{ display: "flex", alignItems: "center", gap: 10 }}
-        >
-          {handledByLabel ? (
+        {/* ✅ RIGHT CONTROLS (desktop full, mobile minimal) */}
+        <div className="wa-h-right" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {!isMobile && handledByLabel ? (
             <span
               style={{
                 fontSize: 12,
@@ -227,64 +246,80 @@ const handleReopen = () => {
             </span>
           ) : null}
 
-          <select
-            value={activeSession?.assignedAgentId || ""}
-            onChange={onChangeAgent}
-            disabled={!activeSession?.id || isClosed || sessionBusy}
-            style={{
-              height: 34,
-              borderRadius: 10,
-              border: "1px solid #e2e8f0",
-              padding: "0 10px",
-              background: isClosed ? "#f8fafc" : "#fff",
-              minWidth: 170,
-            }}
-          >
-            <option value="">Unassigned</option>
-            {(agents || []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.user?.name || a.displayName || "Agent"}
-              </option>
-            ))}
-          </select>
+          {!isMobile ? (
+            <>
+              <select
+                value={activeSession?.assignedAgentId || ""}
+                onChange={onChangeAgent}
+                disabled={!activeSession?.id || isClosed || sessionBusy}
+                style={{
+                  height: 34,
+                  borderRadius: 10,
+                  border: "1px solid #e2e8f0",
+                  padding: "0 10px",
+                  background: isClosed ? "#f8fafc" : "#fff",
+                  minWidth: 170,
+                }}
+              >
+                <option value="">Unassigned</option>
+                {(agents || []).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.user?.name || a.displayName || "Agent"}
+                  </option>
+                ))}
+              </select>
 
-          <button
-            onClick={handleClose}
-            disabled={!activeSession?.id || isClosed || sessionBusy}
-            style={{
-              height: 34,
-              borderRadius: 10,
-              border: "1px solid #e2e8f0",
-              padding: "0 12px",
-              background: isClosed ? "#f8fafc" : "#fff",
-              cursor:
-                !activeSession?.id || isClosed || sessionBusy
-                  ? "not-allowed"
-                  : "pointer",
-            }}
-          >
-            Close
-          </button>
+              <button
+                onClick={handleClose}
+                disabled={!activeSession?.id || isClosed || sessionBusy}
+                style={{
+                  height: 34,
+                  borderRadius: 10,
+                  border: "1px solid #e2e8f0",
+                  padding: "0 12px",
+                  background: isClosed ? "#f8fafc" : "#fff",
+                  cursor:
+                    !activeSession?.id || isClosed || sessionBusy ? "not-allowed" : "pointer",
+                }}
+              >
+                Close
+              </button>
 
-          <button
-            onClick={handleReopen}
-            disabled={!activeSession?.id || !isClosed || sessionBusy}
-            style={{
-              height: 34,
-              borderRadius: 10,
-              border: "1px solid #e2e8f0",
-              padding: "0 12px",
-              background: !isClosed ? "#f8fafc" : "#fff",
-              cursor:
-                !activeSession?.id || !isClosed || sessionBusy
-                  ? "not-allowed"
-                  : "pointer",
-            }}
-          >
-            Reopen
-          </button>
+              <button
+                onClick={handleReopen}
+                disabled={!activeSession?.id || !isClosed || sessionBusy}
+                style={{
+                  height: 34,
+                  borderRadius: 10,
+                  border: "1px solid #e2e8f0",
+                  padding: "0 12px",
+                  background: !isClosed ? "#f8fafc" : "#fff",
+                  cursor:
+                    !activeSession?.id || !isClosed || sessionBusy ? "not-allowed" : "pointer",
+                }}
+              >
+                Reopen
+              </button>
+            </>
+          ) : (
+            // ✅ Mobile: just show small session status chip
+            <span
+              style={{
+                fontSize: 12,
+                padding: "6px 10px",
+                borderRadius: 999,
+                background: isClosed ? "#fff7ed" : "#ecfdf5",
+                border: `1px solid ${isClosed ? "#fed7aa" : "#bbf7d0"}`,
+                color: isClosed ? "#9a3412" : "#065f46",
+                fontWeight: 800,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {isClosed ? "Closed" : "Open"}
+            </span>
+          )}
 
-          {/* ✅ Search enabled */}
+          {/* Search */}
           <div className="wa-search-wrap">
             <input
               className="wa-search"
@@ -296,30 +331,16 @@ const handleReopen = () => {
         </div>
       </div>
 
+      {/* ✅ BODY */}
       <div className="wa-body" ref={bodyRef} onScroll={onBodyScroll}>
         <div className="wa-bg" aria-hidden="true" />
-
         <div className="wa-body-inner">
           {hasMoreOlder ? (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "6px 0",
-                color: "#64748b",
-                fontSize: 12,
-              }}
-            >
+            <div style={{ textAlign: "center", padding: "6px 0", color: "#64748b", fontSize: 12 }}>
               {loadingOlder ? "Loading older..." : "Scroll up to load older"}
             </div>
           ) : (
-            <div
-              style={{
-                textAlign: "center",
-                padding: "6px 0",
-                color: "#94a3b8",
-                fontSize: 12,
-              }}
-            >
+            <div style={{ textAlign: "center", padding: "6px 0", color: "#94a3b8", fontSize: 12 }}>
               No more messages
             </div>
           )}
@@ -327,17 +348,14 @@ const handleReopen = () => {
           {loading ? (
             <div className="wa-loading">Loading messages…</div>
           ) : (filteredMessages || []).length === 0 ? (
-            <div className="wa-nomsg">
-              {search.trim() ? "No match found" : "No messages yet"}
-            </div>
+            <div className="wa-nomsg">{search.trim() ? "No match found" : "No messages yet"}</div>
           ) : (
-            (filteredMessages || []).map((m, i) => (
-              <Bubble key={m.id || `${m.createdAt}_${i}`} m={m} />
-            ))
+            (filteredMessages || []).map((m, i) => <Bubble key={m.id || `${m.createdAt}_${i}`} m={m} />)
           )}
         </div>
       </div>
 
+      {/* ✅ FOOTER */}
       <div className="wa-footer">
         {isClosed ? (
           <div
@@ -382,11 +400,7 @@ const handleReopen = () => {
                 disabled={sending || sessionBusy}
               />
             </div>
-            <button
-              className="wa-send"
-              onClick={handleSend}
-              disabled={sending || sessionBusy}
-            >
+            <button className="wa-send" onClick={handleSend} disabled={sending || sessionBusy}>
               {sending ? "Sending…" : "Send"}
             </button>
           </>
@@ -401,10 +415,7 @@ function Bubble({ m }) {
 
   const time = (() => {
     try {
-      return new Date(m.createdAt).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
+      return new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     } catch {
       return "";
     }

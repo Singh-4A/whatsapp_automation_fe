@@ -1,6 +1,4 @@
-// InboxPage.jsx  ✅ FULL WORKING CODE (with gating UI + "no business" message)
-// NOTE: I kept your logic same, only fixed gating UI + responsive grid + "no business" empty state
-// ✅ IMPORTANT FIX: you were using class "__grid2" in <style> but not applied to grid div. Fixed below.
+// InboxPage.jsx ✅ FULL CODE (kept existing logic, ONLY added mobile single-pane + back + localStorage auto-select)
 
 import React, { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import {
@@ -21,8 +19,25 @@ import ChatPanel from "./components/ChatPanel";
 import ContactsPanel from "./components/ContactsPanel";
 import { getSocket } from "./services/socket";
 
+/* ------------------ small helper: mobile detect ------------------ */
+function useIsMobile(breakpoint = 900) {
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.innerWidth <= breakpoint;
+  });
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= breakpoint);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [breakpoint]);
+
+  return isMobile;
+}
+
 export default function InboxPage() {
   const socket = useMemo(() => getSocket(), []);
+  const isMobile = useIsMobile(900);
 
   // ✅ top selectors
   const [businessQ, setBusinessQ] = useState("");
@@ -71,6 +86,16 @@ export default function InboxPage() {
   const [presenceMap, setPresenceMap] = useState({});
   const [typingMap, setTypingMap] = useState({});
 
+  // ✅ store selectors in localStorage (added)
+  useEffect(() => {
+    try {
+      const savedBizId = localStorage.getItem("inbox:selectedBusinessId") || "";
+      const savedWaId = localStorage.getItem("inbox:selectedWaAccountId") || "";
+      // We'll apply them after businesses/wa fetch
+      // (no direct set here to avoid mismatch)
+    } catch {}
+  }, []);
+
   // ------------------ LOAD BUSINESSES ------------------
   useEffect(() => {
     let alive = true;
@@ -79,11 +104,21 @@ export default function InboxPage() {
         setLoadingBusinesses(true);
         const resp = await getBusinesses({ page: 1, limit: 50, q: businessQ });
 
-        // ✅ API returns { data: { data: [] } } OR sometimes { data: [] }
         const list = resp?.data?.data ?? resp?.data ?? [];
         if (!alive) return;
 
-        setBusinesses(Array.isArray(list) ? list : []);
+        const arr = Array.isArray(list) ? list : [];
+        setBusinesses(arr);
+
+        // ✅ auto select business from localStorage if exists and not selected (added)
+        try {
+          const savedBizId =
+            localStorage.getItem("inbox:selectedBusinessId") || "";
+          if (!selectedBusiness?.id && savedBizId) {
+            const found = arr.find((b) => b.id === savedBizId);
+            if (found) setSelectedBusiness(found);
+          }
+        } catch {}
       } catch (e) {
         console.error("getBusinesses error:", e);
         if (alive) setBusinesses([]);
@@ -92,7 +127,17 @@ export default function InboxPage() {
       }
     })();
     return () => (alive = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessQ]);
+
+  // persist selected business
+  useEffect(() => {
+    try {
+      if (selectedBusiness?.id) {
+        localStorage.setItem("inbox:selectedBusinessId", selectedBusiness.id);
+      }
+    } catch {}
+  }, [selectedBusiness?.id]);
 
   // ------------------ LOAD WHATSAPP BY BUSINESS ------------------
   useEffect(() => {
@@ -115,8 +160,17 @@ export default function InboxPage() {
         const arr = Array.isArray(list) ? list : [];
         setWaAccounts(arr);
 
-        // ✅ auto pick first only if current not selected
-        setSelectedWaAccountId((prev) => prev || arr?.[0]?.id || "");
+        // ✅ select saved WA id if valid else first (added)
+        setSelectedWaAccountId((prev) => {
+          if (prev) return prev;
+          try {
+            const savedWaId =
+              localStorage.getItem("inbox:selectedWaAccountId") || "";
+            const ok = savedWaId && arr.some((x) => x.id === savedWaId);
+            if (ok) return savedWaId;
+          } catch {}
+          return arr?.[0]?.id || "";
+        });
       } catch (e) {
         console.error("getWhatsAppByBusiness error:", e);
         if (alive) {
@@ -130,6 +184,15 @@ export default function InboxPage() {
 
     return () => (alive = false);
   }, [selectedBusiness?.id]);
+
+  // persist selected wa
+  useEffect(() => {
+    try {
+      if (selectedWaAccountId) {
+        localStorage.setItem("inbox:selectedWaAccountId", selectedWaAccountId);
+      }
+    } catch {}
+  }, [selectedWaAccountId]);
 
   // ------------------ JOIN SOCKET ROOM (business + wa) ------------------
   useEffect(() => {
@@ -164,7 +227,10 @@ export default function InboxPage() {
     setContacts([]);
     setContactsPage(1);
     setContactsHasMore(true);
+
+    // ✅ mobile UX: if switching business/wa, go back to contacts (added)
     setActiveContact(null);
+
     setMessages([]);
     setActiveSession(null);
     oldestCursorRef.current = null;
@@ -308,6 +374,14 @@ export default function InboxPage() {
     },
     [loadSessionForContact, socket, businessId]
   );
+
+  // ✅ Mobile back to contacts (added)
+  const onBackToContacts = useCallback(() => {
+    setActiveContact(null);
+    setMessages([]);
+    setActiveSession(null);
+    oldestCursorRef.current = null;
+  }, []);
 
   // ------------------ LOAD LATEST MESSAGES ------------------
   useEffect(() => {
@@ -592,7 +666,7 @@ export default function InboxPage() {
     }
   }, [activeSession?.id]);
 
-  // ✅ gating UI (FULL PAGE) + ✅ "no business" message
+  /* ------------------ GATING UI (same as your previous) ------------------ */
   if (!businessId || !whatsappAccountId) {
     const noBusinesses = !loadingBusinesses && businesses.length === 0;
 
@@ -600,7 +674,7 @@ export default function InboxPage() {
       <div
         style={{
           minHeight: "100vh",
-          padding: 24,
+          padding: 18,
           background:
             "radial-gradient(1100px 520px at 15% 10%, rgba(34,197,94,0.10), transparent 55%), radial-gradient(900px 480px at 85% 18%, rgba(59,130,246,0.10), transparent 55%), #f8fafc",
           display: "flex",
@@ -609,15 +683,7 @@ export default function InboxPage() {
         }}
       >
         <div style={{ width: "100%", maxWidth: 980 }}>
-          {/* Header */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              marginBottom: 16,
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
             <div
               style={{
                 width: 46,
@@ -636,29 +702,15 @@ export default function InboxPage() {
             </div>
 
             <div style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 24,
-                  fontWeight: 900,
-                  color: "#0f172a",
-                  lineHeight: 1.1,
-                }}
-              >
+              <div style={{ fontSize: 24, fontWeight: 900, color: "#0f172a", lineHeight: 1.1 }}>
                 Inbox
               </div>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: "#64748b",
-                  marginTop: 3,
-                }}
-              >
+              <div style={{ fontSize: 13, color: "#64748b", marginTop: 3 }}>
                 Choose a business and WhatsApp account to load conversations.
               </div>
             </div>
           </div>
 
-          {/* Card */}
           <div
             style={{
               width: "100%",
@@ -669,7 +721,6 @@ export default function InboxPage() {
               overflow: "hidden",
             }}
           >
-            {/* Card Top */}
             <div
               style={{
                 padding: "16px 18px",
@@ -678,16 +729,13 @@ export default function InboxPage() {
                 borderBottom: "1px solid #e2e8f0",
               }}
             >
-              <div style={{ fontWeight: 900, color: "#0f172a", fontSize: 16 }}>
-                Setup required
-              </div>
+              <div style={{ fontWeight: 900, color: "#0f172a", fontSize: 16 }}>Setup required</div>
               <div style={{ fontSize: 13, color: "#64748b", marginTop: 4 }}>
                 Select values below. Once selected, chats will appear automatically.
               </div>
             </div>
 
             <div style={{ padding: 18 }}>
-              {/* ✅ NO BUSINESS MESSAGE */}
               {noBusinesses ? (
                 <div
                   style={{
@@ -725,7 +773,6 @@ export default function InboxPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        // ✅ replace with your route
                         window.location.href = "/business";
                       }}
                       style={{
@@ -745,22 +792,12 @@ export default function InboxPage() {
                 </div>
               ) : null}
 
-              {/* Responsive Grid */}
               <div className="__grid2" style={{ marginTop: noBusinesses ? 16 : 0 }}>
-                {/* Business */}
                 <div style={{ minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: "#334155",
-                      marginBottom: 6,
-                      fontWeight: 800,
-                    }}
-                  >
+                  <div style={{ fontSize: 12, color: "#334155", marginBottom: 6, fontWeight: 800 }}>
                     Business <span style={{ color: "#ef4444" }}>*</span>
                   </div>
 
-                  {/* optional search */}
                   <input
                     value={businessQ}
                     onChange={(e) => setBusinessQ(e.target.value)}
@@ -811,16 +848,8 @@ export default function InboxPage() {
                   </div>
                 </div>
 
-                {/* WhatsApp */}
                 <div style={{ minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: "#334155",
-                      marginBottom: 6,
-                      fontWeight: 800,
-                    }}
-                  >
+                  <div style={{ fontSize: 12, color: "#334155", marginBottom: 6, fontWeight: 800 }}>
                     WhatsApp Account <span style={{ color: "#ef4444" }}>*</span>
                   </div>
 
@@ -868,7 +897,6 @@ export default function InboxPage() {
                 </div>
               </div>
 
-              {/* Guide box */}
               <div
                 style={{
                   marginTop: 16,
@@ -903,14 +931,12 @@ export default function InboxPage() {
                 </div>
               </div>
 
-              {/* Footer hint */}
               <div style={{ marginTop: 12, color: "#94a3b8", fontSize: 12 }}>
-                Tip: You can store <b>businessId</b> & <b>whatsappAccountId</b> in localStorage for auto-select.
+                Tip: businessId & whatsappAccountId localStorage me save ho rahe hai (auto-select).
               </div>
             </div>
           </div>
 
-          {/* ✅ responsive helper */}
           <style>{`
             .__grid2{
               display:grid;
@@ -930,6 +956,55 @@ export default function InboxPage() {
   const activePresence = activeContact?.id ? presenceMap[activeContact.id] : null;
   const activeIsTyping = activeContact?.id ? !!typingMap[activeContact.id] : false;
 
+  /* ------------------ ✅ MOBILE SINGLE-PANE RENDER (added) ------------------ */
+  if (isMobile) {
+    const showChat = !!activeContact?.id;
+
+    return (
+      <div style={{ height: "100vh", background: "#f1f5f9" }}>
+        {!showChat ? (
+          <ContactsPanel
+            q={q}
+            setQ={setQ}
+            contacts={contacts}
+            activeContactId={activeContact?.id || null}
+            onPickContact={onPickContact}
+            loading={loadingContacts}
+            loadingMore={contactsLoadingMore}
+            hasMore={contactsHasMore}
+            onLoadMore={loadMoreContacts}
+            // ✅ optional: pass header title if your ContactsPanel supports it; safe even if ignored
+            title="Inbox"
+          />
+        ) : (
+          <ChatPanel
+            activeContact={activeContact}
+            messages={messages}
+            loading={loadingMsgs}
+            onSend={onSend}
+            sending={sending}
+            onLoadOlder={loadOlderMessages}
+            loadingOlder={msgsLoadingMore}
+            hasMoreOlder={msgsHasMore}
+            activeSession={activeSession}
+            agents={agents}
+            onAssignAgent={handleAssignAgent}
+            onCloseSession={handleCloseSession}
+            onReopenSession={handleReopenSession}
+            sessionBusy={sessionBusy || loadingAgents}
+            presence={activePresence}
+            isTyping={activeIsTyping}
+            onTyping={handleTypingEmit}
+            // ✅ added props for clean mobile header
+            isMobile={true}
+            onBack={onBackToContacts}
+          />
+        )}
+      </div>
+    );
+  }
+
+  /* ------------------ DESKTOP (your existing 2-pane) ------------------ */
   return (
     <InboxShell
       left={
@@ -964,6 +1039,7 @@ export default function InboxPage() {
           presence={activePresence}
           isTyping={activeIsTyping}
           onTyping={handleTypingEmit}
+          isMobile={false}
         />
       }
     />
