@@ -28,6 +28,7 @@ import WhatsAppCampaignForm from "../components/pages/Campaigns/WhatsAppCampaign
 import CampaignsList from "../components/pages/Campaigns/Campaignslist";
 import ChatbotFlowBuilder from "../components/pages/ChatbotFlow/ChatbotFlowBuilder";
 import InboxPage from "../components/Inbox/InboxPage";
+import AgentManagementPage from "../components/Inbox/AgentManagementPage.jsx/AgentManagementPage";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -99,6 +100,7 @@ export default function AppRoutes() {
         </Route>
         <Route path="/inbox" element={<InboxPage />} />
         <Route path="/chatbot-inbox" element={<InboxPage />} />
+      <Route path="/agents" element={<AgentManagementPage />} />
 
         {/* <Route path="/chatbot" element={<Chatbot />} /> */}
       </Route>

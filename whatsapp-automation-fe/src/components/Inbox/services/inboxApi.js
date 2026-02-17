@@ -1,8 +1,22 @@
 import api from "../../../api/axios";
 
-/* ===============================
-   CONTACTS
-================================ */
+// -------------------- BUSINESS / WA --------------------
+
+// ✅ Businesses list (with search q)
+export const getBusinesses = async ({ page = 1, limit = 50, q = "" }) => {
+  const res = await api.get(`/business`, { params: { page, limit, q } });
+  return res?.data;
+};
+
+// ✅ Get WhatsApp accounts by business
+export const getWhatsAppByBusiness = async (businessId) => {
+  const res = await api.get(`/whatsapp/all`, {
+    params: { businessId, page: 1, limit: 50 },
+  });
+  return res?.data;
+};
+
+// -------------------- INBOX --------------------
 
 export async function fetchContacts({ businessId, whatsappAccountId, q, page = 1, take = 20 }) {
   const { data } = await api.get("/inbox/contacts", {
@@ -11,20 +25,12 @@ export async function fetchContacts({ businessId, whatsappAccountId, q, page = 1
   return data?.data ?? data ?? [];
 }
 
-/* ===============================
-   MESSAGES
-================================ */
-
 export async function fetchMessages({ contactId, whatsappAccountId, take = 20, before = null }) {
   const { data } = await api.get("/inbox/messages", {
     params: { contactId, whatsappAccountId, take, before },
   });
   return data?.data ?? data ?? [];
 }
-
-/* ===============================
-   SEND MESSAGE
-================================ */
 
 export async function sendMessageApi({ whatsappAccountId, contactId, content }) {
   const { data } = await api.post("/inbox/send", {
@@ -35,72 +41,39 @@ export async function sendMessageApi({ whatsappAccountId, contactId, content }) 
   return data?.data ?? data;
 }
 
-/* =====================================================
-   🔥 NEW: CHAT SESSION / AGENT MANAGEMENT APIs
-===================================================== */
+// -------------------- AGENTS + SESSIONS --------------------
 
-/* ===============================
-   FETCH CHAT SESSIONS
-   (Open / Closed / Assigned)
-================================ */
-export async function fetchSessions({
-  businessId,
-  status = "OPEN",
-  assignedAgentId = null,
-  contactId = null, // ✅ ADD
-}) {
-  const { data } = await api.get("/chat/sessions", {
-    params: { businessId, status, assignedAgentId, contactId }, // ✅ ADD
+// ✅ get agents of business
+export async function fetchBusinessAgents(businessId) {
+  const { data } = await api.get(`/chat/agents`, { params: { businessId } });
+  return data?.data ?? data ?? [];
+}
+
+// ✅ get sessions (open/closed) by business/contact
+export async function fetchSessions({ businessId, status = "OPEN", contactId }) {
+  const { data } = await api.get(`/chat/sessions`, {
+    params: { businessId, status, contactId },
   });
   return data?.data ?? data ?? [];
 }
 
-
-/* ===============================
-   FETCH SESSION MESSAGES
-================================ */
-export async function fetchSessionMessages(sessionId) {
-  const { data } = await api.get(`/chat/sessions/${sessionId}/messages`);
-  return data?.data ?? data ?? [];
-}
-
-/* ===============================
-   ASSIGN / CHANGE AGENT
-================================ */
+// ✅ assign agent to session
 export async function assignSessionAgent({ sessionId, agentId }) {
-  const { data } = await api.patch(`/chat/sessions/${sessionId}/assign`, {
-    agentId,
-  });
-
+  // ⚠️ change url if your backend differs
+  const { data } = await api.patch(`/chat/sessions/${sessionId}/assign`, { agentId });
   return data?.data ?? data;
 }
 
-/* ===============================
-   CLOSE CONVERSATION
-================================ */
-export async function closeSession({ sessionId, closedByAgentId = null }) {
-  const { data } = await api.patch(`/chat/sessions/${sessionId}/close`, {
-    closedByAgentId,
-  });
-
+// ✅ close session
+export async function closeSession({ sessionId }) {
+  // ⚠️ change url if your backend differs
+  const { data } = await api.patch(`/chat/sessions/${sessionId}/close`);
   return data?.data ?? data;
 }
 
-/* ===============================
-   REOPEN CONVERSATION
-================================ */
+// ✅ reopen session
 export async function reopenSession(sessionId) {
+  // ⚠️ change url if your backend differs
   const { data } = await api.patch(`/chat/sessions/${sessionId}/reopen`);
   return data?.data ?? data;
-}
-
-/* ===============================
-   FETCH BUSINESS AGENTS
-   (for dropdown assign option)
-================================ */
-export async function fetchBusinessAgents(businessId) {
-  const { data } = await api.get("/chat/sessions", {
-    params: { businessId },
-  });
-  return data?.data ?? data ?? [];
 }

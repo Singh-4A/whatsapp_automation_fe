@@ -81,19 +81,14 @@ const links = [
     to: "/chatbot-inbox",
     label: "Chat",
     icon: <QuestionAnswerRoundedIcon />,
-    children: [
-      {
-        to: "/chat",
-        label: "Flows",
-        icon: <QuestionAnswerRoundedIcon fontSize="small" />,
-      },
-      { to: "/inbox", label: "Inbox", icon: <ForumRoundedIcon fontSize="small" /> },
-      {
-        to: "/chatbot-inbox",
-        label: "Chatbot Inbox",
-        icon: <SmartToyRoundedIcon fontSize="small" />,
-      },
-    ],
+  
+  },
+
+    {
+    to: "/agents",
+    label: "Agents",
+    icon: <SmartToyRoundedIcon />,
+  
   },
 ];
 
