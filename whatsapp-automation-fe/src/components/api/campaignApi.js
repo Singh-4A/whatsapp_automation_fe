@@ -8,13 +8,6 @@ export const getAllCampaigns = async ({ page = 1, limit = 10, q = "", status = "
   return res?.data;
 };
 
-// ✅ (optional) Delete campaign (only if you have backend)
-export const deleteCampaignById = async (id) => {
-  const res = await api.delete(`/campaigns/${id}`);
-  return res?.data;
-};
-
-
 export const configureCampaign = async (id, payload) => {
   const res = await api.put(`/campaigns/${id}/configure`, payload);
   return res?.data;
@@ -25,7 +18,6 @@ export const runCampaign = async (id, payload) => {
   return res?.data;
 };
 
-
 export const deleteCampaign = async (campaignId) => {
   const res = await api.delete(`/campaigns/${campaignId}`);
   return res?.data;
@@ -34,4 +26,11 @@ export const deleteCampaign = async (campaignId) => {
 export const getCampaignById = async (campaignId) => {
   const res = await api.get(`/campaigns/${campaignId}`);
   return res.data;
+};
+
+// ✅ NEW: Active/Inactive toggle
+// Backend expected: PATCH /campaigns/:id/active  body: { isActive: true/false }
+export const toggleCampaignActive = async (campaignId, isActive) => {
+  const res = await api.patch(`/campaigns/${campaignId}/active`, { isActive });
+  return res?.data;
 };
