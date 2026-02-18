@@ -1631,7 +1631,7 @@ export default function ChatbotFlowBuilder() {
         open={snack.open}
         autoHideDuration={2500}
         onClose={() => setSnack((p) => ({ ...p, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+          anchorOrigin={{ vertical: "top", horizontal: "center" }}
       >
         <Alert
           severity={snack.type}

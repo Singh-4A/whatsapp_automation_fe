@@ -574,7 +574,7 @@ export default function PermissionPage() {
         open={snack.open}
         autoHideDuration={3000}
         onClose={() => setSnack((p) => ({ ...p, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
       >
         <Alert
           severity={snack.severity}

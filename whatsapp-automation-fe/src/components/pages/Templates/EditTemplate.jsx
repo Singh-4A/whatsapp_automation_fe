@@ -1451,7 +1451,7 @@ export default function EditTemplate() {
         open={toast.open}
         autoHideDuration={2200}
         onClose={() => setToast((p) => ({ ...p, open: false }))}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
       >
         <Alert severity={toast.sev} sx={{ borderRadius: "14px" }}>
           {toast.msg}
