@@ -1,5 +1,5 @@
-// ChatbotFlowBuilder.jsx ✅ FULL UPDATED (React)
-// Paste this whole file
+// ChatbotFlowBuilder.jsx ✅ FULL FILE (React)
+// Paste this whole file (replace existing)
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
@@ -51,7 +51,6 @@ import {
   deleteChatbotNode,
 } from "../../api/chatbotFlow.api";
 
-// ✅ Approved templates API (same as your campaign modal)
 import { getApprovedTemplates } from "../../api/whatsapp.api"; // adjust path if different
 
 const NODE_TYPES = ["TEXT", "OPTIONS", "TEMPLATE", "END"];
@@ -85,6 +84,7 @@ const normalizeNode = (n) => {
         ...o,
         title: o?.title || "",
         nextNodeId: pick(o, "nextNodeId", "next_node_id"),
+        buttonType: o?.buttonType || o?.type || null,
       }))
       : null,
   };
@@ -97,30 +97,7 @@ const typeBadge = (t) => {
   return { bg: "rgba(0,0,0,0.06)", fg: "rgba(0,0,0,0.72)" };
 };
 
-function parseTemplatePreview(tplLike) {
-  if (!tplLike) return null;
-
-  // ✅ handle axios response shapes too
-  const tpl =
-    tplLike?.data?.data?.data ||
-    tplLike?.data?.data ||
-    tplLike?.data ||
-    tplLike;
-
-  const name = String(tpl?.name || tpl?.templateName || "Template").trim();
-
-  // ✅ reuse your helpers (they already read BODY + BUTTONS correctly)
-  const body = pickTemplateBody(tpl) || "";
-  const buttons = pickTemplateButtons(tpl);
-
-  return {
-    name,
-    body,
-    buttons: buttons.map((text) => ({ text, type: "" })),
-  };
-}
-
-/* ✅ Approved template cards helpers (for picker UI) */
+/* ✅ Template helpers */
 const pickTemplateBody = (t) => {
   const comps = Array.isArray(t?.components) ? t.components : [];
   const body = t?.bodyText || t?.body || comps.find((c) => c?.type === "BODY")?.text || "";
@@ -133,12 +110,33 @@ const pickTemplateHeaderType = (t) => {
   return header?.format || header?.formatType || t?.headerType || "";
 };
 
-const pickTemplateButtons = (t) => {
+const pickTemplateButtonsDetailed = (t) => {
   const comps = Array.isArray(t?.components) ? t.components : [];
-  const btnComp = comps.find((c) => c?.type === "BUTTONS");
+  const btnComp = comps.find((c) => String(c?.type || "").toUpperCase() === "BUTTONS");
   const btns = Array.isArray(btnComp?.buttons) ? btnComp.buttons : [];
-  return btns.map((b) => String(b?.text || "").trim()).filter(Boolean);
+  return btns
+    .map((b) => ({
+      text: String(b?.text || "").trim(),
+      type: String(b?.type || "").toUpperCase(),
+    }))
+    .filter((x) => x.text);
 };
+
+function parseTemplatePreview(tplLike) {
+  if (!tplLike) return null;
+
+  const tpl =
+    tplLike?.data?.data?.data ||
+    tplLike?.data?.data ||
+    tplLike?.data ||
+    tplLike;
+
+  const name = String(tpl?.name || tpl?.templateName || "Template").trim();
+  const body = pickTemplateBody(tpl) || "";
+  const buttons = pickTemplateButtonsDetailed(tpl);
+
+  return { name, body, buttons };
+}
 
 /* ---------------- geometry / layout ---------------- */
 const NODE_W = 260;
@@ -148,25 +146,22 @@ const Y_GAP = 150;
 const STAGE_W = 5200;
 const STAGE_H = 3600;
 
-/**
- * Fallback estimate (only if not measured yet)
- */
 const nodeVisualHeight = (node) => {
   if (!node) return 120;
-
   const optCount = Array.isArray(node.options) ? Math.min(3, node.options.length) : 0;
-
   if (node.type === "END") return 115;
-
   if (optCount > 0) {
     const base = node.type === "TEMPLATE" ? 160 : node.type === "OPTIONS" ? 165 : 150;
     return base + optCount * 44;
   }
-
   if (node.type === "OPTIONS") return 165;
   if (node.type === "TEMPLATE") return 160;
   return 140;
 };
+
+const MIN_ZOOM = 0.2;  // ✅ allow zoom out to 20%
+const MAX_ZOOM = 2.2;
+
 
 const bezierPath = (from, to) => {
   const dx = to.x - from.x;
@@ -364,7 +359,7 @@ function TemplatePickerDialog({ open, onClose, businessId, onSelect, selectedTem
                   const name = t?.name || `Template #${id}`;
                   const body = pickTemplateBody(t);
                   const headerType = pickTemplateHeaderType(t);
-                  const buttons = pickTemplateButtons(t);
+                  const buttons = pickTemplateButtonsDetailed(t);
 
                   const isSelected = selectedTemplateId && String(selectedTemplateId) === id;
 
@@ -409,8 +404,8 @@ function TemplatePickerDialog({ open, onClose, businessId, onSelect, selectedTem
                       {buttons?.length ? (
                         <div className="tpl-btnrow">
                           {buttons.slice(0, 3).map((b, i) => (
-                            <div key={i} className="tpl-btnpill" title={b}>
-                              {b}
+                            <div key={i} className="tpl-btnpill" title={`${b.type} ${b.text}`}>
+                              {b.text}
                             </div>
                           ))}
                         </div>
@@ -448,11 +443,11 @@ export default function ChatbotFlowBuilder() {
   const [snack, setSnack] = useState({ open: false, type: "success", msg: "" });
   const showSnack = (type, msg) => setSnack({ open: true, type, msg });
 
-  // template cache (node hover preview)
+  // template cache (hover preview)
   const [tplCache, setTplCache] = useState({});
   const tplLoadingRef = useRef({});
 
-  // ✅ measured DOM heights (fix overlap)
+  // measured heights (avoid overlap)
   const [measuredHeights, setMeasuredHeights] = useState({});
   const roMapRef = useRef(new Map());
 
@@ -479,7 +474,7 @@ export default function ChatbotFlowBuilder() {
   const [opt3, setOpt3] = useState("");
   const [attempted, setAttempted] = useState(false);
 
-  // ✅ template picker for add/edit node
+  // template picker
   const [openTplPicker, setOpenTplPicker] = useState(false);
   const [selectedTplObj, setSelectedTplObj] = useState(null);
 
@@ -509,35 +504,28 @@ export default function ChatbotFlowBuilder() {
     return nodes.find((n) => n.isStart) || nodes[0] || null;
   }, [nodes]);
 
-  /* ============================ configured/locked ============================ */
-  const isConfiguredNode = useCallback((n) => {
-    if (!n) return false;
-    if (n.type === "END") return true;
-    if (n.nextNodeId) return true;
-    const opts = Array.isArray(n.options) ? n.options : [];
-    if (opts.some((o) => !!o?.nextNodeId)) return true;
-    return false;
-  }, []);
-
   /* ============================ Template hover preview ============================ */
-  const loadTemplatePreview = useCallback(async (tplIdRaw) => {
-    const tplId = String(tplIdRaw || "").trim();
-    if (!tplId) return;
+  const loadTemplatePreview = useCallback(
+    async (tplIdRaw) => {
+      const tplId = String(tplIdRaw || "").trim();
+      if (!tplId) return;
+      if (tplCache?.[tplId]) return;
+      if (tplLoadingRef.current?.[tplId]) return;
 
-    if (tplCache?.[tplId]) return;
-    if (tplLoadingRef.current?.[tplId]) return;
-
-    tplLoadingRef.current[tplId] = true;
-    try {
-      const res = await getTemplateById(tplId);
-      const preview = parseTemplatePreview(res);
-      setTplCache((prev) => ({ ...prev, [tplId]: preview || null }));
-    } catch (e) {
-      setTplCache((prev) => ({ ...prev, [tplId]: null }));
-    } finally {
-      tplLoadingRef.current[tplId] = false;
-    }
-  }, [tplCache]);
+      tplLoadingRef.current[tplId] = true;
+      try {
+        const res = await getTemplateById(tplId);
+        console.log("Fetched template for preview", tplId, res);
+        const preview = parseTemplatePreview(res);
+        setTplCache((prev) => ({ ...prev, [tplId]: preview || null }));
+      } catch (e) {
+        setTplCache((prev) => ({ ...prev, [tplId]: null }));
+      } finally {
+        tplLoadingRef.current[tplId] = false;
+      }
+    },
+    [tplCache]
+  );
 
   /* ============================ Fetch ============================ */
   const fetchNodes = async () => {
@@ -556,6 +544,7 @@ export default function ChatbotFlowBuilder() {
               ? res.data.data.data
               : [];
 
+      // ✅ NO condition: whatever backend returns, render all
       setNodes(arr.map(normalizeNode));
     } catch (e) {
       setPageError(e?.response?.data?.message || e?.message || "Failed to load nodes");
@@ -573,7 +562,6 @@ export default function ChatbotFlowBuilder() {
 
   useEffect(() => {
     if (!nodes?.length) return;
-
     nodes.forEach((n) => {
       if (n?.type === "TEMPLATE" && n?.templateId) {
         loadTemplatePreview(String(n.templateId));
@@ -581,6 +569,29 @@ export default function ChatbotFlowBuilder() {
     });
   }, [nodes, loadTemplatePreview]);
 
+  /* ============================ Node lock logic ✅ FIXED ============================ */
+  // ✅ DO NOT lock whole OPTIONS/TEMPLATE node if only one option linked
+  const computeNodeLocked = useCallback(
+    (node) => {
+      if (!node) return false;
+      if (node.type === "END") return true;
+
+      const hasNext = !!node.nextNodeId;
+
+      // TEXT: only next matters
+      if (node.type === "TEXT") return hasNext;
+
+      // OPTIONS / TEMPLATE: lock only if next exists OR ALL options are linked (not just one)
+      const opts = Array.isArray(node.options) ? node.options.slice(0, 3) : [];
+      if (opts.length) {
+        const allLinked = opts.every((o) => !!o?.nextNodeId);
+        return hasNext || allLinked;
+      }
+
+      return hasNext;
+    },
+    []
+  );
 
   /* ============================ Modal handlers ============================ */
   const resetModal = () => {
@@ -605,13 +616,40 @@ export default function ChatbotFlowBuilder() {
     resetModal();
   };
 
+  // ✅ helper: parent options titles (backend options OR template preview fallback)
+  const getParentOptionsBase = useCallback(
+    (parent) => {
+      if (!parent) return [];
+      const existing = Array.isArray(parent.options) ? parent.options.slice(0, 3) : null;
+      if (existing && existing.length) return existing.map((o) => ({ title: o.title, nextNodeId: o.nextNodeId || null }));
+
+      if (parent.type === "TEMPLATE" && parent.templateId) {
+        const preview = tplCache[String(parent.templateId)] || null;
+        const btns = Array.isArray(preview?.buttons) ? preview.buttons : [];
+        return btns.slice(0, 3).map((b) => ({ title: b?.text || "", nextNodeId: null }));
+      }
+      return [];
+    },
+    [tplCache]
+  );
+
   const openAddModal = (parentNode, optIndex = null) => {
     if (parentNode?.type === "END") return;
+
     resetModal();
     setAttachParent(parentNode || null);
 
-    const hasOptions = Array.isArray(parentNode?.options) && parentNode.options.length > 0;
-    if (parentNode?.isStart || hasOptions) {
+    // ✅ TEMPLATE always attach to OPTION (buttons)
+    if (parentNode?.type === "TEMPLATE") {
+      setAttachMode("OPTION");
+      setAttachOptionIndex(typeof optIndex === "number" ? optIndex : 0);
+      setOpenModal(true);
+      return;
+    }
+
+    // OPTIONS: attach to OPTION if options exist else NEXT
+    const parentHasOptions = Array.isArray(parentNode?.options) && parentNode.options.length > 0;
+    if (parentHasOptions) {
       setAttachMode("OPTION");
       setAttachOptionIndex(typeof optIndex === "number" ? optIndex : 0);
     } else {
@@ -687,8 +725,13 @@ export default function ChatbotFlowBuilder() {
       }
 
       const parent = attachParent || null;
-      const parentHasOptions = Array.isArray(parent?.options) && parent.options.length > 0;
-      const effectiveAttachMode = parent && (parent.isStart || parentHasOptions) ? "OPTION" : attachMode;
+
+      // ✅ TEMPLATE/OPTIONS: if attachMode OPTION, base options must exist (backend or preview fallback)
+      const parentBaseOpts = parent ? getParentOptionsBase(parent) : [];
+      const parentHasOptionBase = parentBaseOpts.length > 0;
+
+      // effective attach mode
+      const effectiveAttachMode = parent && parentHasOptionBase ? "OPTION" : attachMode;
 
       const createPayload = {
         flowId,
@@ -705,15 +748,18 @@ export default function ChatbotFlowBuilder() {
       const created = await createChatbotNode(createPayload);
       if (!created?.id) throw new Error("Create node failed");
 
+      // ✅ link to option (ONLY selected option, others stay enabled)
       if (parent && effectiveAttachMode === "OPTION") {
-        const opts = Array.isArray(parent?.options) ? parent.options.slice(0, 3) : [];
+        const opts = parentBaseOpts.slice(0, 3);
         const idx = Math.max(0, Math.min(attachOptionIndex, Math.max(0, opts.length - 1)));
+
         const nextOpts = opts.map((o, i) => (i === idx ? { ...o, nextNodeId: created.id } : o));
 
         await updateChatbotNode(parent.id, { options: nextOpts });
         await updateChatbotNode(created.id, { previousNodeId: parent.id });
       }
 
+      // link to next
       if (parent && effectiveAttachMode === "NEXT") {
         await updateChatbotNode(parent.id, { nextNodeId: created.id });
         await updateChatbotNode(created.id, { previousNodeId: parent.id });
@@ -745,7 +791,7 @@ export default function ChatbotFlowBuilder() {
     }
   };
 
-  /* ============================ Build children ============================ */
+  /* ============================ Children (DYNAMIC) ============================ */
   const getChildren = useCallback((n) => {
     if (!n) return [];
     if (n.type === "END") return [];
@@ -767,7 +813,7 @@ export default function ChatbotFlowBuilder() {
     return [];
   }, []);
 
-  /* ============================ TREE layout ✅ overlap fix ============================ */
+  /* ============================ Layout (tree) ============================ */
   const layout = useMemo(() => {
     if (!startNode)
       return {
@@ -838,7 +884,7 @@ export default function ChatbotFlowBuilder() {
     let acc = 0;
     for (let d = 0; d <= maxDepth; d++) {
       yOfDepth[d] = acc;
-      acc += (depthMax.get(d) || 140) + Y_GAP;
+      acc += (depthMax.get(d) || 140) + 150;
     }
 
     let minX = Infinity,
@@ -848,10 +894,10 @@ export default function ChatbotFlowBuilder() {
 
     const pxPos = new Map();
     for (const [id, p] of pos.entries()) {
-      const w = NODE_W;
+      const w = 260;
       const h = getH(id);
 
-      const x = p.lane * (NODE_W + X_GAP);
+      const x = p.lane * (260 + 140);
       const y = yOfDepth[p.depth];
 
       pxPos.set(id, { x, y, w, h, depth: p.depth });
@@ -883,7 +929,7 @@ export default function ChatbotFlowBuilder() {
     };
   }, [startNode, byId, getChildren, measuredHeights]);
 
-  /* ============================ Auto fit-to-graph ✅ ============================ */
+  /* ============================ Auto fit-to-graph ============================ */
   const fitToGraph = useCallback(() => {
     const canvas = document.querySelector(".flow-canvas");
     if (!canvas) return;
@@ -899,7 +945,8 @@ export default function ChatbotFlowBuilder() {
     const zx = (rect.width - pad) / bw;
     const zy = (rect.height - pad) / bh;
 
-    const nextZoom = clamp(Number(Math.min(zx, zy).toFixed(2)), 0.55, 2.2);
+    const nextZoom = clamp(Number(Math.min(zx, zy).toFixed(2)), MIN_ZOOM, MAX_ZOOM);
+
 
     const boundsCx = (b.minX + b.maxX) / 2;
     const boundsCy = (b.minY + b.maxY) / 2;
@@ -923,8 +970,9 @@ export default function ChatbotFlowBuilder() {
   }, [startNode, fitToGraph]);
 
   /* ============================ Zoom/Pan handlers ============================ */
-  const zoomIn = () => setZoom((z) => clamp(Number((z + 0.1).toFixed(2)), 0.55, 2.2));
-  const zoomOut = () => setZoom((z) => clamp(Number((z - 0.1).toFixed(2)), 0.55, 2.2));
+  const zoomIn = () => setZoom((z) => clamp(Number((z + 0.1).toFixed(2)), MIN_ZOOM, MAX_ZOOM));
+  const zoomOut = () => setZoom((z) => clamp(Number((z - 0.1).toFixed(2)), MIN_ZOOM, MAX_ZOOM));
+
   const resetView = () => setTimeout(() => fitToGraph(), 40);
 
   const dragState = useRef({ dragging: false, startX: 0, startY: 0, panX: 0, panY: 0 });
@@ -935,7 +983,8 @@ export default function ChatbotFlowBuilder() {
       e.preventDefault();
       const delta = e.deltaY;
       const step = delta > 0 ? -0.08 : 0.08;
-      setZoom((z) => clamp(Number((z + step).toFixed(2)), 0.55, 2.2));
+      setZoom((z) => clamp(Number((z + step).toFixed(2)), MIN_ZOOM, MAX_ZOOM));
+
     },
     [clamp]
   );
@@ -965,36 +1014,103 @@ export default function ChatbotFlowBuilder() {
     setIsPanning(false);
   }, []);
 
-  /* ============================ Node card renderer ✅ measures height ============================ */
+  /* ============================ Edges (from + button) ============================ */
+  const renderEdges = () => {
+    return layout.edges.map((e) => {
+      const a = layout.pos.get(e.fromId);
+      const b = layout.pos.get(e.toId);
+      if (!a || !b) return null;
+
+      const OUTSET = 6 / zoom;
+
+      let from = { x: a.x + a.w / 2, y: a.y + a.h + OUTSET };
+      let to = { x: b.x + b.w / 2, y: b.y - OUTSET };
+
+      if (e.kind === "option" && typeof e.optIndex === "number") {
+        const cardEl = document.querySelector(`.node-card[data-nodeid="${e.fromId}"]`);
+        const rowEl = cardEl?.querySelector(`.node-optrow[data-optindex="${e.optIndex}"]`);
+        const plusEl = rowEl?.querySelector(`.opt-plus`);
+
+        if (cardEl && plusEl) {
+          const cardRect = cardEl.getBoundingClientRect();
+          const plusRect = plusEl.getBoundingClientRect();
+
+          const localX = (plusRect.left - cardRect.left + plusRect.width / 2) / zoom;
+          const localY = (plusRect.top - cardRect.top + plusRect.height / 2) / zoom;
+
+          from = { x: a.x + localX, y: a.y + localY };
+        }
+      }
+
+      const d = bezierPath(from, to);
+
+      const active =
+        (selectedNodeId && (e.fromId === selectedNodeId || e.toId === selectedNodeId)) ||
+        (hoveredNodeId && (e.fromId === hoveredNodeId || e.toId === hoveredNodeId));
+
+      const lp = edgeLabelPos(from, to);
+      const showLabel = !!e.label && active;
+
+      return (
+        <g key={`${e.fromId}->${e.toId}:${e.label}:${e.optIndex ?? "n"}`}>
+          <path d={d} vectorEffect="non-scaling-stroke" className={`wire-path ${active ? "wire-path--active" : ""}`} />
+          {showLabel ? (
+            <g className="wire-label">
+              <rect x={lp.x - 70} y={lp.y - 12} width="140" height="22" rx="11" />
+              <text x={lp.x} y={lp.y + 4} textAnchor="middle">
+                {e.label}
+              </text>
+            </g>
+          ) : null}
+        </g>
+      );
+    });
+  };
+
+  /* ============================ NodeCard (PLUS FIXED) ============================ */
   const NodeCard = ({ node }) => {
     const c = typeBadge(node?.type);
+
     const isTpl = node?.type === "TEMPLATE" && node?.templateId;
     const tplKey = String(node?.templateId || "");
     const preview = isTpl ? tplCache[tplKey] : null;
-    const btns = Array.isArray(preview?.buttons) ? preview.buttons : [];
-
 
     const isStart = !!node?.isStart;
-    const isLocked = !isStart && isConfiguredNode(node);
+    const nodeLocked = computeNodeLocked(node) && !isStart;
+
+    const isTextNode = node?.type === "TEXT";
+    const isOptionsNode = node?.type === "OPTIONS";
+    const isTemplateNode = node?.type === "TEMPLATE";
 
     const title =
-      node?.type === "TEMPLATE"
+      isTemplateNode
         ? preview?.name || "Template"
         : node?.type === "END"
           ? node?.message || "End"
           : node?.message || "—";
 
-    const body = node?.type === "TEMPLATE" ? preview?.body || "—" : "";
+    const body = isTemplateNode ? preview?.body || "—" : "";
 
-    // ✅ PLUS RULE: only OPTIONS nodes can show +
-    const isOptionsNode = node?.type === "OPTIONS";
-    const hasOptionRows = isOptionsNode && Array.isArray(node?.options) && node.options.length > 0;
+    // ✅ base options for OPTIONS / TEMPLATE (backend OR template preview fallback)
+    const baseOpts = getParentOptionsBase(node); // returns [] if none
+    const hasOptionRows = (isOptionsNode || isTemplateNode) && baseOpts.length > 0;
 
-    const showPerOptionPlus = hasOptionRows; // ✅ only OPTIONS with options
-    const showBottomPlus = isOptionsNode && !showPerOptionPlus; // ✅ only OPTIONS without per-option list
+    // SHOW PLUS:
+    // - TEXT: none
+    // - OPTIONS/TEMPLATE: per-option plus if options exist
+    // - OPTIONS only: bottom plus when no options (next)
+    const showPerOptionPlus = !isTextNode && (isOptionsNode || isTemplateNode) && hasOptionRows;
+    const showBottomPlus = !isTextNode && isOptionsNode && !hasOptionRows;
 
-    const bottomPlusDisabled = !isOptionsNode || isLocked || !!node?.nextNodeId;
-    const perOptionPlusDisabled = isLocked;
+    // bottom plus disabled only if next already set
+    const bottomPlusDisabled = !!node?.nextNodeId || node?.type === "END";
+
+    // per option disabled only if that option already linked
+    const perOptionDisabled = (opt) => {
+      if (!!opt?.nextNodeId) return true;
+      if (!String(opt?.title || "").trim()) return true;
+      return false;
+    };
 
     const attachMeasureRef = useCallback(
       (el) => {
@@ -1037,7 +1153,7 @@ export default function ChatbotFlowBuilder() {
           "node-card",
           isStart ? "node-card--start" : "",
           selectedNodeId === node.id ? "node-card--selected" : "",
-          isLocked ? "node-card--locked" : "",
+          nodeLocked ? "node-card--locked" : "",
         ].join(" ")}
         onClick={(e) => {
           e.stopPropagation();
@@ -1046,7 +1162,6 @@ export default function ChatbotFlowBuilder() {
         onMouseEnter={() => {
           setHoveredNodeId(node.id);
           if (isTpl) loadTemplatePreview(tplKey);
-
         }}
         onMouseLeave={() => setHoveredNodeId("")}
       >
@@ -1055,7 +1170,7 @@ export default function ChatbotFlowBuilder() {
             <span className="chip" style={{ background: c.bg, color: c.fg }}>
               {isStart ? "START" : node?.type}
             </span>
-            {isLocked ? <span className="chip chip--locked">LOCKED</span> : null}
+            {nodeLocked ? <span className="chip chip--locked">LOCKED</span> : null}
           </div>
 
           <div className="node-actions">
@@ -1089,15 +1204,15 @@ export default function ChatbotFlowBuilder() {
           <div className="node-title line-clamp-2">{title}</div>
         </Tooltip>
 
-        {node?.type === "TEMPLATE" ? (
+        {isTemplateNode ? (
           <>
             <div className="node-body line-clamp-3">{body || "—"}</div>
 
-            {btns.length ? (
+            {Array.isArray(preview?.buttons) && preview.buttons.length ? (
               <div className="node-tpl-btnrow">
-                {btns.slice(0, 3).map((b, i) => (
-                  <div key={i} className="node-tpl-btnpill" title={b.text}>
-                    {b.text}
+                {preview.buttons.slice(0, 3).map((b, i) => (
+                  <div key={i} className="node-tpl-btnpill" title={`${b?.type || ""} ${b?.text || ""}`}>
+                    {b?.text || `Button ${i + 1}`}
                   </div>
                 ))}
               </div>
@@ -1105,26 +1220,11 @@ export default function ChatbotFlowBuilder() {
           </>
         ) : null}
 
-
-        {/* ✅ TEMPLATE buttons list + invisible wire anchors */}
-        {node?.type === "TEMPLATE" && preview?.buttons?.length ? (
-          <div className="tpl-btnlist">
-            {preview.buttons.slice(0, 3).map((b, i) => (
-              <div key={i} className="tpl-btnrow" data-optindex={i}>
-                <div className="tpl-btnpill2" title={b?.text || ""}>
-                  {b?.text || `Button ${i + 1}`}
-                </div>
-                <div className="tpl-handle" data-tplhandle={i} />
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {/* ✅ OPTIONS: per-option plus only */}
+        {/* ✅ OPTIONS + TEMPLATE: per-option list with per-option + (ONLY disable if that option linked) */}
         {showPerOptionPlus ? (
           <div className="node-optlist">
-            {node.options.slice(0, 3).map((o, i) => {
-              const linked = !!o?.nextNodeId;
+            {baseOpts.slice(0, 3).map((o, i) => {
+              const disabled = perOptionDisabled(o);
               return (
                 <div key={i} className="node-optrow" data-optindex={i}>
                   <div className="node-opt-pill" title={o?.title || ""}>
@@ -1132,12 +1232,13 @@ export default function ChatbotFlowBuilder() {
                   </div>
 
                   <button
-                    className={`opt-plus ${linked ? "opt-plus--disabled" : ""}`}
-                    disabled={linked}
-                    title={linked ? "Already linked" : "Add child for this option"}
+                    className={`opt-plus ${disabled ? "opt-plus--disabled" : ""}`}
+                    disabled={disabled}
+                    title={disabled ? "Already linked" : "Add child for this option"}
                     onClick={(e) => {
                       e.stopPropagation();
-                      openAddModal(node, i);
+                      if (disabled) return;
+                      openAddModal(node, i); // ✅ works for TEMPLATE too
                     }}
                   >
                     <AddIcon fontSize="inherit" />
@@ -1148,7 +1249,7 @@ export default function ChatbotFlowBuilder() {
           </div>
         ) : null}
 
-        {/* ✅ OPTIONS: bottom plus only */}
+        {/* ✅ OPTIONS only: bottom + (NEXT) when no options exist */}
         {showBottomPlus ? (
           <div className="node-plus">
             <button
@@ -1159,12 +1260,14 @@ export default function ChatbotFlowBuilder() {
                 if (bottomPlusDisabled) return;
                 openAddModal(node);
               }}
-              title={isLocked ? "Locked" : node?.nextNodeId ? "Already linked" : "Add next child"}
+              title={bottomPlusDisabled ? "Already linked" : "Add next child"}
             >
               <AddIcon fontSize="small" />
             </button>
           </div>
         ) : null}
+
+        {/* ✅ TEXT: no plus */}
       </div>
     );
 
@@ -1188,12 +1291,8 @@ export default function ChatbotFlowBuilder() {
           title={
             preview ? (
               <Box sx={{ p: 1.2, maxWidth: 420 }}>
-                <Typography sx={{ fontWeight: 1000, mb: 0.6 }}>
-                  ✅ Approved: {preview.name}
-                </Typography>
-
+                <Typography sx={{ fontWeight: 1000, mb: 0.6 }}>✅ Approved: {preview.name}</Typography>
                 <Divider sx={{ mb: 0.8 }} />
-
                 <Typography sx={{ fontSize: 12, whiteSpace: "pre-wrap", mb: 1 }}>
                   {preview.body || "—"}
                 </Typography>
@@ -1227,7 +1326,6 @@ export default function ChatbotFlowBuilder() {
               </Box>
             )
           }
-
         >
           <Box>{content}</Box>
         </Tooltip>
@@ -1242,73 +1340,16 @@ export default function ChatbotFlowBuilder() {
   const showTplError = attempted && nodeType === "TEMPLATE" && !String(templateId || "").trim();
   const showOptError = attempted && nodeType === "OPTIONS" && buildOptionsPayload().length === 0;
 
-  /* ============================ Edges ✅ aligned with zoom ============================ */
-  const renderEdges = () => {
-    return layout.edges.map((e) => {
-      const a = layout.pos.get(e.fromId);
-      const b = layout.pos.get(e.toId);
-      if (!a || !b) return null;
-
-      const OUTSET = 6 / zoom;
-
-      let from = { x: a.x + a.w / 2, y: a.y + a.h + OUTSET };
-      let to = { x: b.x + b.w / 2, y: b.y - OUTSET };
-
-      // ✅ option edges start from OPTION plus or TEMPLATE handle (aligned in zoom coords)
-      if (e.kind === "option" && typeof e.optIndex === "number") {
-        const cardEl = document.querySelector(`.node-card[data-nodeid="${e.fromId}"]`);
-        const rowEl = cardEl?.querySelector(`.node-optrow[data-optindex="${e.optIndex}"]`);
-        const plusEl = rowEl?.querySelector(`.opt-plus`);
-
-        if (cardEl && plusEl) {
-          const cardRect = cardEl.getBoundingClientRect();
-          const plusRect = plusEl.getBoundingClientRect();
-
-          // ✅ rect diff is SCALED by zoom, so convert back to canvas units
-          const localX = (plusRect.left - cardRect.left + plusRect.width / 2) / zoom;
-          const localY = (plusRect.top - cardRect.top + plusRect.height / 2) / zoom;
-
-          from = { x: a.x + localX, y: a.y + localY };
-        }
-      }
-
-      const d = bezierPath(from, to);
-
-      const active =
-        (selectedNodeId && (e.fromId === selectedNodeId || e.toId === selectedNodeId)) ||
-        (hoveredNodeId && (e.fromId === hoveredNodeId || e.toId === hoveredNodeId));
-
-      const lp = edgeLabelPos(from, to);
-      const showLabel = !!e.label && active;
-
-      return (
-        <g key={`${e.fromId}->${e.toId}:${e.label}`}>
-          <path d={d} vectorEffect="non-scaling-stroke" className={`wire-path ${active ? "wire-path--active" : ""}`} />
-          {showLabel ? (
-            <g className="wire-label">
-              <rect x={lp.x - 70} y={lp.y - 12} width="140" height="22" rx="11" />
-              <text x={lp.x} y={lp.y + 4} textAnchor="middle">
-                {e.label}
-              </text>
-            </g>
-          ) : null}
-        </g>
-      );
-    });
-  };
-
-  // ✅ Template select handler
+  /* ============================ Template select handler ============================ */
   const handlePickTemplate = (tpl) => {
     setSelectedTplObj(tpl || null);
     const id = String(tpl?.id || "");
     setTemplateId(id);
     setOpenTplPicker(false);
 
-    // ✅ node hover preview cache (so node card can show body too)
     const preview = parseTemplatePreview(tpl);
     setTplCache((prev) => ({ ...prev, [id]: preview || null }));
   };
-
 
   return (
     <Box sx={{ p: { xs: 1.5, md: 2.5 }, minHeight: "100vh" }}>
@@ -1429,7 +1470,40 @@ export default function ChatbotFlowBuilder() {
                 <Box sx={{ p: 1.2, borderRadius: 2, bgcolor: "rgba(0,0,0,0.04)" }}>
                   <Typography sx={{ fontWeight: 900, fontSize: 13 }}>Parent: {attachParent?.type}</Typography>
 
-                  {Array.isArray(attachParent?.options) && attachParent.options.length ? (
+                  {getParentOptionsBase(attachParent).length ? (
+                    <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
+                      <FormControl fullWidth>
+                        <InputLabel id="attach-mode">Attach</InputLabel>
+                        <Select
+                          labelId="attach-mode"
+                          value={"OPTION"}
+                          label="Attach"
+                          onChange={() => { }}
+                          disabled
+                        >
+                          <MenuItem value="OPTION">To an Option</MenuItem>
+                        </Select>
+                      </FormControl>
+
+                      <FormControl fullWidth>
+                        <InputLabel id="attach-opt">Option</InputLabel>
+                        <Select
+                          labelId="attach-opt"
+                          value={attachOptionIndex}
+                          label="Option"
+                          onChange={(e) => setAttachOptionIndex(Number(e.target.value))}
+                        >
+                          {getParentOptionsBase(attachParent)
+                            .slice(0, 3)
+                            .map((o, i) => (
+                              <MenuItem key={i} value={i}>
+                                {o?.title || `Option ${i + 1}`}
+                              </MenuItem>
+                            ))}
+                        </Select>
+                      </FormControl>
+                    </Stack>
+                  ) : (
                     <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
                       <FormControl fullWidth>
                         <InputLabel id="attach-mode">Attach</InputLabel>
@@ -1439,32 +1513,11 @@ export default function ChatbotFlowBuilder() {
                           label="Attach"
                           onChange={(e) => setAttachMode(e.target.value)}
                         >
-                          <MenuItem value="OPTION">To an Option</MenuItem>
                           <MenuItem value="NEXT">As nextNodeId</MenuItem>
                         </Select>
                       </FormControl>
-
-                      {attachMode === "OPTION" ? (
-                        <FormControl fullWidth>
-                          <InputLabel id="attach-opt">Option</InputLabel>
-                          <Select
-                            labelId="attach-opt"
-                            value={attachOptionIndex}
-                            label="Option"
-                            onChange={(e) => setAttachOptionIndex(Number(e.target.value))}
-                          >
-                            {(Array.isArray(attachParent?.options) ? attachParent.options : [])
-                              .slice(0, 3)
-                              .map((o, i) => (
-                                <MenuItem key={i} value={i}>
-                                  {o?.title || `Option ${i + 1}`}
-                                </MenuItem>
-                              ))}
-                          </Select>
-                        </FormControl>
-                      ) : null}
                     </Stack>
-                  ) : null}
+                  )}
                 </Box>
               ) : (
                 <Box sx={{ p: 1.2, borderRadius: 2, bgcolor: "rgba(0,0,0,0.04)" }}>
@@ -1631,7 +1684,7 @@ export default function ChatbotFlowBuilder() {
         open={snack.open}
         autoHideDuration={2500}
         onClose={() => setSnack((p) => ({ ...p, open: false }))}
-          anchorOrigin={{ vertical: "top", horizontal: "center" }}
+        anchorOrigin={{ vertical: "top", horizontal: "center" }}
       >
         <Alert
           severity={snack.type}
