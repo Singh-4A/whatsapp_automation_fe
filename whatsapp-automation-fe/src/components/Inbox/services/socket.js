@@ -1,7 +1,7 @@
 import { io } from "socket.io-client";
 
 const SOCKET_URL =
-  import.meta.env.VITE_SOCKET_BASE_URL || "http://localhost:5000";
+  import.meta.env.VITE_SOCKET_BASE_URL || "https://whatsapp-automation-be.onrender.com";
 console.log("🔌 Connecting to socket at:", SOCKET_URL);
 let socket = null;
 
