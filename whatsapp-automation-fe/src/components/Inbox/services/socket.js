@@ -4,6 +4,7 @@ const SOCKET_URL =
   import.meta.env.VITE_SOCKET_BASE_URL || "http://localhost:5000";
 
 let socket = null;
+console.log("SOCKET URL:", SOCKET_URL);
 
 export const getSocket = () => {
   if (!socket) {
