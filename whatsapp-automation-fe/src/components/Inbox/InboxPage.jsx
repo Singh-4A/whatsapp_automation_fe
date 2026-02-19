@@ -96,12 +96,14 @@ export default function InboxPage() {
       const savedWaId = localStorage.getItem("inbox:selectedWaAccountId") || "";
       // We'll apply them after businesses/wa fetch
       // (no direct set here to avoid mismatch)
-    } catch {}
+    } catch { }
   }, []);
 
   // ------------------ LOAD BUSINESSES ------------------
+  // ------------------ LOAD BUSINESSES ------------------
   useEffect(() => {
     let alive = true;
+
     (async () => {
       try {
         setLoadingBusinesses(true);
@@ -113,15 +115,21 @@ export default function InboxPage() {
         const arr = Array.isArray(list) ? list : [];
         setBusinesses(arr);
 
-        // ✅ auto select business from localStorage if exists and not selected (added)
-        try {
-          const savedBizId =
-            localStorage.getItem("inbox:selectedBusinessId") || "";
-          if (!selectedBusiness?.id && savedBizId) {
+        // ✅ AUTO SELECT LOGIC
+        const savedBizId =
+          localStorage.getItem("inbox:selectedBusinessId") || "";
+
+        if (!selectedBusiness?.id) {
+          // If saved exists and valid
+          if (savedBizId && arr.some((b) => b.id === savedBizId)) {
             const found = arr.find((b) => b.id === savedBizId);
-            if (found) setSelectedBusiness(found);
+            setSelectedBusiness(found);
           }
-        } catch {}
+          // If only one business → auto select
+          else if (arr.length === 1) {
+            setSelectedBusiness(arr[0]);
+          }
+        }
       } catch (e) {
         console.error("getBusinesses error:", e);
         if (alive) setBusinesses([]);
@@ -129,9 +137,10 @@ export default function InboxPage() {
         if (alive) setLoadingBusinesses(false);
       }
     })();
+
     return () => (alive = false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessQ]);
+
 
   // persist selected business
   useEffect(() => {
@@ -139,7 +148,7 @@ export default function InboxPage() {
       if (selectedBusiness?.id) {
         localStorage.setItem("inbox:selectedBusinessId", selectedBusiness.id);
       }
-    } catch {}
+    } catch { }
   }, [selectedBusiness?.id]);
 
   // ------------------ LOAD WHATSAPP BY BUSINESS ------------------
@@ -152,6 +161,7 @@ export default function InboxPage() {
     }
 
     let alive = true;
+
     (async () => {
       try {
         setWaLoading(true);
@@ -163,17 +173,19 @@ export default function InboxPage() {
         const arr = Array.isArray(list) ? list : [];
         setWaAccounts(arr);
 
-        // ✅ select saved WA id if valid else first (added)
-        setSelectedWaAccountId((prev) => {
-          if (prev) return prev;
-          try {
-            const savedWaId =
-              localStorage.getItem("inbox:selectedWaAccountId") || "";
-            const ok = savedWaId && arr.some((x) => x.id === savedWaId);
-            if (ok) return savedWaId;
-          } catch {}
-          return arr?.[0]?.id || "";
-        });
+        const savedWaId =
+          localStorage.getItem("inbox:selectedWaAccountId") || "";
+
+        // ✅ AUTO SELECT LOGIC
+        if (!selectedWaAccountId) {
+          if (savedWaId && arr.some((x) => x.id === savedWaId)) {
+            setSelectedWaAccountId(savedWaId);
+          }
+          // If only one WA account → auto select
+          else if (arr.length === 1) {
+            setSelectedWaAccountId(arr[0].id);
+          }
+        }
       } catch (e) {
         console.error("getWhatsAppByBusiness error:", e);
         if (alive) {
@@ -188,13 +200,14 @@ export default function InboxPage() {
     return () => (alive = false);
   }, [selectedBusiness?.id]);
 
+
   // persist selected wa
   useEffect(() => {
     try {
       if (selectedWaAccountId) {
         localStorage.setItem("inbox:selectedWaAccountId", selectedWaAccountId);
       }
-    } catch {}
+    } catch { }
   }, [selectedWaAccountId]);
 
   // ------------------ JOIN SOCKET ROOM (business + wa) ------------------
@@ -524,7 +537,7 @@ export default function InboxPage() {
         try {
           const sess = await loadSessionForContact(activeContact.id);
           setActiveSession(sess);
-        } catch {}
+        } catch { }
       }
     };
 
@@ -875,10 +888,10 @@ export default function InboxPage() {
                       {noBusinesses
                         ? "No businesses available"
                         : !selectedBusiness?.id
-                        ? "Select a business first"
-                        : waLoading
-                        ? "Loading WhatsApp accounts..."
-                        : "Select WhatsApp Account"}
+                          ? "Select a business first"
+                          : waLoading
+                            ? "Loading WhatsApp accounts..."
+                            : "Select WhatsApp Account"}
                     </option>
 
                     {waAccounts.map((w) => (
