@@ -559,7 +559,6 @@ function Bubble({ m, onQuickReply }) {
   const header = meta?.header?.link || null;
   const headerType = String(meta?.header?.type || "").toUpperCase();
   const headerUrl = header?.url || meta?.header?.link || null;
-  console.log("Buttons debug:", meta, meta.kind, meta.interactive, "meta");
   const buttons = Array.isArray(meta?.templateButtons) ? meta.templateButtons : Array.isArray(meta?.interactive?.buttons) ? meta.interactive.buttons :  meta?.buttons||[]
     ;
 
