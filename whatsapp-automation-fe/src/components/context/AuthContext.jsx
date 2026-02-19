@@ -28,6 +28,8 @@ export function AuthProvider({ children }) {
   const logout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
+    localStorage.removeItem("inbox:selectedBusinessId");
+    localStorage.removeItem("inbox:selectedWaAccountId");
     setToken("");
     setUser(null);
   };
