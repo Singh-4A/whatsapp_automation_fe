@@ -16,6 +16,7 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded";
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import SecurityIcon from "@mui/icons-material/Security";
+import { getPermissionByUser } from "../api/auth.api";
 
 const PERMISSION_MAP = {
   "/dashboard": "DASHBOARD_VIEW",
@@ -28,7 +29,7 @@ const PERMISSION_MAP = {
   "/user-management": "USER_MANAGEMENT_VIEW",
   "/Permission-management": "PERMISSION_VIEW",
   "/settings": "SETTINGS_VIEW",
- 
+
 };
 
 const links = [
@@ -84,21 +85,48 @@ const isAllowedLink = (link, permissionSet) => {
 export default function SidebarMui({ onLogout, onNavigate }) {
   const location = useLocation();
   const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   // ✅ permissions from localStorage
   const [permissionKeys, setPermissionKeys] = useState([]);
-
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user") || "null");
-      setUser(u);
+    const fetchUserAndPermissions = async () => {
+      try {
+        const storedUser = JSON.parse(localStorage.getItem("user") || "null");
 
-      const p = JSON.parse(localStorage.getItem("permissions") || "[]");
-      setPermissionKeys(Array.isArray(p) ? p : []);
-    } catch {
-      setPermissionKeys([]);
-    }
+        if (!storedUser?.id) {
+          setLoading(false);
+          return;
+        }
+
+        setUser(storedUser);
+
+        // 🔥 Call your API function
+        const response = await getPermissionByUser(storedUser.id);
+
+        /*
+          Your API response:
+          {
+            success: true,
+            data: [ "DASHBOARD_VIEW", ... ]
+          }
+        */
+
+        const permissionArray = response?.data || [];
+
+        setPermissionKeys(permissionArray);
+
+      } catch (error) {
+        console.error("Permission fetch failed:", error);
+        setPermissionKeys([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserAndPermissions();
   }, []);
+
 
   const permissionSet = useMemo(() => new Set(permissionKeys), [permissionKeys]);
 
