@@ -10,7 +10,7 @@ import api from "../../api/axios";
 
 // ✅ Create WhatsApp account
 export const createWhatsAppAccount = async (payload) => {
-  const res = await api.post(`/whatsapp`, payload);
+  const res = await api.post(`/whatsapp/add`, payload);
   return res?.data;
 };
 

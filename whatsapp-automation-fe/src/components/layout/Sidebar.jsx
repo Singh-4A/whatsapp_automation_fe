@@ -34,6 +34,8 @@ const PERMISSION_MAP = {
 const links = [
   { to: "/dashboard", label: "Dashboard", icon: <DashboardRoundedIcon /> },
 
+  { to: "/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon /> },
+
   {
     to: "/business",
     label: "Business",
@@ -41,7 +43,6 @@ const links = [
     children: [{ to: "/business", label: "Business List", icon: <ListAltRoundedIcon fontSize="small" /> }],
   },
 
-  { to: "/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon /> },
 
   {
     to: "/templates",
