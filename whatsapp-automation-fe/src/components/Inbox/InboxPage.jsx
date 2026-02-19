@@ -45,6 +45,9 @@ export default function InboxPage() {
   const [loadingBusinesses, setLoadingBusinesses] = useState(false);
   const [selectedBusiness, setSelectedBusiness] = useState(null);
 
+  console.log("Selected business:", selectedBusiness);
+  console.log("Selected business:", businesses);
+
   const businessId = selectedBusiness?.id || "";
 
   const [waAccounts, setWaAccounts] = useState([]);
