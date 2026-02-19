@@ -31,11 +31,13 @@ let socket = null;
 export const getSocket = () => {
   if (!socket) {
     socket = io(API_URL, {
-      transports: ["websocket"],
+      transports: ["websocket", "polling"], 
+      withCredentials: true,
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 800,
     });
+
 
     // ✅ DEBUG LOGS
     socket.on("connect", () => console.log("✅ socket connected:", socket.id));
