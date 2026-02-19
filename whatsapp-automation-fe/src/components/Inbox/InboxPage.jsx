@@ -1,5 +1,5 @@
 // InboxPage.jsx
-// FULL CODE — kept existing logic, added better WA auto-select when only 1 account
+// Fixed: activeAccounts ko component level pe calculate kiya taaki UI mein use ho sake
 
 import React, { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import {
@@ -20,7 +20,6 @@ import ChatPanel from "./components/ChatPanel";
 import ContactsPanel from "./components/ContactsPanel";
 import { getSocket } from "./services/socket";
 
-/* ------------------ small helper: mobile detect ------------------ */
 function useIsMobile(breakpoint = 900) {
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -40,7 +39,6 @@ export default function InboxPage() {
   const socket = useMemo(() => getSocket(), []);
   const isMobile = useIsMobile(900);
 
-  // Top selectors
   const [businessQ, setBusinessQ] = useState("");
   const [businesses, setBusinesses] = useState([]);
   const [loadingBusinesses, setLoadingBusinesses] = useState(false);
@@ -54,9 +52,14 @@ export default function InboxPage() {
 
   const whatsappAccountId = selectedWaAccountId;
 
+  // ← Yeh naya: active WA accounts ko alag se calculate kar rahe hain taaki UI mein use ho sake
+  const activeAccounts = useMemo(
+    () => waAccounts.filter((w) => w.isActive === true),
+    [waAccounts]
+  );
+
   const [q, setQ] = useState("");
 
-  // Contacts pagination
   const TAKE_CONTACTS = 20;
   const [contacts, setContacts] = useState([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
@@ -66,7 +69,6 @@ export default function InboxPage() {
 
   const [activeContact, setActiveContact] = useState(null);
 
-  // Messages pagination
   const TAKE_MSGS = 20;
   const [messages, setMessages] = useState([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
@@ -76,31 +78,16 @@ export default function InboxPage() {
 
   const [sending, setSending] = useState(false);
 
-  // Agents + Session
   const [agents, setAgents] = useState([]);
   const [loadingAgents, setLoadingAgents] = useState(false);
 
   const [activeSession, setActiveSession] = useState(null);
   const [sessionBusy, setSessionBusy] = useState(false);
 
-  // Presence + Typing
   const [presenceMap, setPresenceMap] = useState({});
   const [typingMap, setTypingMap] = useState({});
 
-  // ────────────────────────────────────────────────
-  // AUTO-SELECT LOGIC using localStorage
-  // ────────────────────────────────────────────────
-  useEffect(() => {
-    try {
-      const savedBizId = localStorage.getItem("inbox:selectedBusinessId") || "";
-      const savedWaId  = localStorage.getItem("inbox:selectedWaAccountId")  || "";
-      // We apply them after data is fetched — not here
-    } catch {}
-  }, []);
-
-  // ────────────────────────────────────────────────
-  // LOAD BUSINESSES + AUTO-SELECT (if 1 or saved exists)
-  // ────────────────────────────────────────────────
+  // LOAD BUSINESSES + AUTO-SELECT only verified
   useEffect(() => {
     let alive = true;
 
@@ -112,17 +99,19 @@ export default function InboxPage() {
         const list = resp?.data?.data ?? resp?.data ?? [];
         if (!alive) return;
 
-        const arr = Array.isArray(list) ? list : [];
+        // Agar verified field nahi hai to yeh line comment kar dena
+        const verifiedOnly = list.filter((b) => b.verified === true);
+        const arr = Array.isArray(verifiedOnly) ? verifiedOnly : list; // fallback: sab dikhao agar verified nahi hai
+
         setBusinesses(arr);
 
-        // AUTO SELECT BUSINESS logic
         const savedBizId = localStorage.getItem("inbox:selectedBusinessId") || "";
 
         if (!selectedBusiness?.id) {
           if (savedBizId && arr.some((b) => b.id === savedBizId)) {
             const found = arr.find((b) => b.id === savedBizId);
             setSelectedBusiness(found);
-          } else if (arr.length === 1) {
+          } else if (arr.length >= 1) {
             setSelectedBusiness(arr[0]);
           }
         }
@@ -137,7 +126,6 @@ export default function InboxPage() {
     return () => { alive = false; };
   }, [businessQ]);
 
-  // Persist selected business
   useEffect(() => {
     try {
       if (selectedBusiness?.id) {
@@ -146,9 +134,7 @@ export default function InboxPage() {
     } catch {}
   }, [selectedBusiness?.id]);
 
-  // ────────────────────────────────────────────────
-  // LOAD WHATSAPP ACCOUNTS + SMART AUTO-SELECT
-  // ────────────────────────────────────────────────
+  // LOAD WHATSAPP ACCOUNTS + AUTO-SELECT only active
   useEffect(() => {
     const bid = selectedBusiness?.id;
     if (!bid) {
@@ -171,18 +157,13 @@ export default function InboxPage() {
 
         const savedWaId = localStorage.getItem("inbox:selectedWaAccountId") || "";
 
-        // ── AUTO-SELECT WHATSAPP LOGIC ────────────────────────
         if (!selectedWaAccountId) {
-          // 1. Saved ID exists and is valid → use it
-          if (savedWaId && arr.some((x) => x.id === savedWaId)) {
+          if (savedWaId && arr.some((x) => x.id === savedWaId && x.isActive)) {
             setSelectedWaAccountId(savedWaId);
+          } else if (arr.filter((x) => x.isActive).length === 1) {
+            const onlyActive = arr.find((x) => x.isActive);
+            setSelectedWaAccountId(onlyActive?.id || "");
           }
-          // 2. Only ONE WhatsApp account → auto select (THIS IS THE MAIN REQUEST)
-          else if (arr.length === 1) {
-            setSelectedWaAccountId(arr[0].id);
-          }
-          // 3. Multiple accounts → do nothing → user must choose manually
-          //    → chats will NOT load until selection is made
         }
       } catch (e) {
         console.error("getWhatsAppByBusiness error:", e);
@@ -196,9 +177,8 @@ export default function InboxPage() {
     })();
 
     return () => { alive = false; };
-  }, [selectedBusiness?.id, selectedWaAccountId]); // ← important: selectedWaAccountId dependency helps re-evaluate when needed
+  }, [selectedBusiness?.id, selectedWaAccountId]);
 
-  // Persist selected WA account
   useEffect(() => {
     try {
       if (selectedWaAccountId) {
@@ -207,17 +187,11 @@ export default function InboxPage() {
     } catch {}
   }, [selectedWaAccountId]);
 
-  // ────────────────────────────────────────────────
-  // Join socket room only when both IDs are ready
-  // ────────────────────────────────────────────────
   useEffect(() => {
     if (!businessId || !whatsappAccountId) return;
     socket.emit("inbox:join", { businessId, whatsappAccountId });
   }, [socket, businessId, whatsappAccountId]);
 
-  // ────────────────────────────────────────────────
-  // LOAD AGENTS
-  // ────────────────────────────────────────────────
   useEffect(() => {
     if (!businessId) return;
 
@@ -239,23 +213,16 @@ export default function InboxPage() {
     return () => { alive = false; };
   }, [businessId]);
 
-  // Reset when business/wa/search changes
   useEffect(() => {
     setContacts([]);
     setContactsPage(1);
     setContactsHasMore(true);
-    setActiveContact(null);           // important for mobile
+    setActiveContact(null);
     setMessages([]);
     setActiveSession(null);
     oldestCursorRef.current = null;
   }, [q, businessId, whatsappAccountId]);
 
-  // ────────────────────────────────────────────────
-  // Rest of your code remains THE SAME
-  // (load contacts, load more, pick contact, messages, socket, send, etc.)
-  // ────────────────────────────────────────────────
-
-  // LOAD CONTACTS PAGE 1
   useEffect(() => {
     if (!businessId || !whatsappAccountId) return;
 
@@ -398,7 +365,6 @@ export default function InboxPage() {
     oldestCursorRef.current = null;
   }, []);
 
-  // LOAD LATEST MESSAGES
   useEffect(() => {
     const contactId = activeContact?.id;
     if (!contactId || !whatsappAccountId || !businessId) return;
@@ -492,7 +458,6 @@ export default function InboxPage() {
     }
   }, [activeContact?.id, whatsappAccountId, loadingMsgs, msgsLoadingMore, msgsHasMore]);
 
-  // SOCKET EVENTS
   useEffect(() => {
     const onNew = async ({ message } = {}) => {
       if (!message?.id) return;
@@ -678,7 +643,7 @@ export default function InboxPage() {
   }, [activeSession?.id]);
 
   // ────────────────────────────────────────────────
-  // UI — Gating when no business or no WA selected
+  // UI - Setup screen
   // ────────────────────────────────────────────────
   if (!businessId || !whatsappAccountId) {
     const noBusinesses = !loadingBusinesses && businesses.length === 0;
@@ -808,7 +773,6 @@ export default function InboxPage() {
               ) : null}
 
               <div className="__grid2" style={{ marginTop: noBusinesses ? 16 : 0 }}>
-                {/* Business selector */}
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 12, color: "#334155", marginBottom: 6, fontWeight: 800 }}>
                     Business <span style={{ color: "#ef4444" }}>*</span>
@@ -836,7 +800,6 @@ export default function InboxPage() {
                       const id = e.target.value || "";
                       const b = businesses.find((x) => x.id === id) || null;
                       setSelectedBusiness(b);
-                      // Optional: clear WA when business changes
                       setSelectedWaAccountId("");
                     }}
                     disabled={noBusinesses}
@@ -866,7 +829,6 @@ export default function InboxPage() {
                   </div>
                 </div>
 
-                {/* WhatsApp selector */}
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 12, color: "#334155", marginBottom: 6, fontWeight: 800 }}>
                     WhatsApp Account <span style={{ color: "#ef4444" }}>*</span>
@@ -896,22 +858,27 @@ export default function InboxPage() {
                         ? "Select a business first"
                         : waLoading
                         ? "Loading WhatsApp accounts..."
-                        : waAccounts.length === 1
-                        ? "Auto-selected (only one account)"
-                        : "Select WhatsApp Account"}
+                        : activeAccounts.length === 1
+                        ? "Auto-selected (only one active account)"
+                        : activeAccounts.length > 1
+                        ? "Select an active WhatsApp Account"
+                        : "No active WhatsApp accounts"}
                     </option>
 
                     {waAccounts.map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.phoneNumber || w.phone_number || w.number || w.wabaId || w.id}
+                        {!w.isActive ? " (Inactive)" : ""}
                       </option>
                     ))}
                   </select>
 
                   <div style={{ marginTop: 6, fontSize: 12, color: "#94a3b8" }}>
-                    {waAccounts.length === 1 && selectedWaAccountId
-                      ? "Only one WhatsApp number found — auto selected."
-                      : "Choose which WhatsApp number will handle messages."}
+                    {activeAccounts.length === 1 && selectedWaAccountId
+                      ? "Only one active WhatsApp number — auto selected."
+                      : activeAccounts.length > 1
+                      ? "Multiple active accounts available — please choose one."
+                      : "No active WhatsApp accounts found for this business."}
                   </div>
 
                   {!waLoading && selectedBusiness?.id && waAccounts.length === 0 && (
@@ -951,9 +918,7 @@ export default function InboxPage() {
                 <div>
                   <div style={{ fontWeight: 900, color: "#0f172a" }}>Quick guide</div>
                   <div style={{ marginTop: 2, color: "#64748b", fontSize: 13 }}>
-                    {waAccounts.length === 1
-                      ? "Business + WhatsApp auto-selected → chats loading..."
-                      : "Select Business → WhatsApp (auto if only 1) → chats appear."}
+                    Select verified business → active WhatsApp (auto if only one) → chats appear.
                   </div>
                 </div>
               </div>
@@ -976,9 +941,6 @@ export default function InboxPage() {
     );
   }
 
-  // ────────────────────────────────────────────────
-  // Main render — mobile single pane or desktop split
-  // ────────────────────────────────────────────────
   const activePresence = activeContact?.id ? presenceMap[activeContact.id] : null;
   const activeIsTyping = activeContact?.id ? !!typingMap[activeContact.id] : false;
 
@@ -1027,7 +989,6 @@ export default function InboxPage() {
     );
   }
 
-  // Desktop — two pane
   return (
     <InboxShell
       left={
