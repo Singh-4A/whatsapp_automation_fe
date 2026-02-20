@@ -1,7 +1,20 @@
 // src/components/layout/SidebarMui.jsx
+
 import { NavLink, useLocation } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
-import { Box, Divider, List, ListItemButton, ListItemIcon, ListItemText, Typography, Avatar, Tooltip, Collapse } from "@mui/material";
+import {
+  Box,
+  Divider,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  Typography,
+  Avatar,
+  Tooltip,
+  IconButton,
+  useMediaQuery,
+} from "@mui/material";
 
 import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import StorefrontRoundedIcon from "@mui/icons-material/StorefrontRounded";
@@ -10,14 +23,16 @@ import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import CampaignRoundedIcon from "@mui/icons-material/CampaignRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
-import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import ListAltRoundedIcon from "@mui/icons-material/ListAltRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded";
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import SecurityIcon from "@mui/icons-material/Security";
+import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
+
 import { getPermissionByUser } from "../api/auth.api";
 import SidebarSkeleton from "./SidebarSkeleton ";
+
 
 const PERMISSION_MAP = {
   "/dashboard": "DASHBOARD_VIEW",
@@ -30,34 +45,49 @@ const PERMISSION_MAP = {
   "/user-management": "USER_MANAGEMENT_VIEW",
   "/Permission-management": "PERMISSION_VIEW",
   "/settings": "SETTINGS_VIEW",
-
 };
 
 const links = [
   { to: "/dashboard", label: "Dashboard", icon: <DashboardRoundedIcon /> },
-
   { to: "/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon /> },
 
   {
     to: "/business",
     label: "Business",
     icon: <StorefrontRoundedIcon />,
-    children: [{ to: "/business", label: "Business List", icon: <ListAltRoundedIcon fontSize="small" /> }],
+    children: [
+      {
+        to: "/business",
+        label: "Business List",
+        icon: <ListAltRoundedIcon fontSize="small" />,
+      },
+    ],
   },
-
 
   {
     to: "/templates",
     label: "Templates",
     icon: <DescriptionRoundedIcon />,
-    children: [{ to: "/templates", label: "Template List", icon: <ListAltRoundedIcon fontSize="small" /> }],
+    children: [
+      {
+        to: "/templates",
+        label: "Template List",
+        icon: <ListAltRoundedIcon fontSize="small" />,
+      },
+    ],
   },
 
   {
     to: "/campaigns",
     label: "Campaigns",
     icon: <CampaignRoundedIcon />,
-    children: [{ to: "/campaigns", label: "Campaign List", icon: <ListAltRoundedIcon fontSize="small" /> }],
+    children: [
+      {
+        to: "/campaigns",
+        label: "Campaign List",
+        icon: <ListAltRoundedIcon fontSize="small" />,
+      },
+    ],
   },
 
   { to: "/chatbot-inbox", label: "Chat", icon: <QuestionAnswerRoundedIcon /> },
@@ -66,18 +96,16 @@ const links = [
   { to: "/Permission-management", label: "Permission", icon: <SecurityIcon /> },
 ];
 
-// ✅ helper: checks if link allowed
+// ✅ Check Permission
 const isAllowedLink = (link, permissionSet) => {
   const perm = PERMISSION_MAP[link.to];
-  // if no mapping => show by default
   if (!perm) return true;
-
-  // allow if permission exists
   if (permissionSet.has(perm)) return true;
 
-  // special: if link has children, show only if any child allowed
   if (link.children?.length) {
-    return link.children.some((c) => permissionSet.has(PERMISSION_MAP[c.to]));
+    return link.children.some((c) =>
+      permissionSet.has(PERMISSION_MAP[c.to])
+    );
   }
 
   return false;
@@ -85,11 +113,23 @@ const isAllowedLink = (link, permissionSet) => {
 
 export default function SidebarMui({ onLogout, onNavigate }) {
   const location = useLocation();
+  const isMobile = useMediaQuery("(max-width:768px)");
+
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-
-  // ✅ permissions from localStorage
   const [permissionKeys, setPermissionKeys] = useState([]);
+  const [collapsed, setCollapsed] = useState(false);
+
+  // ✅ Auto collapse for mobile
+  useEffect(() => {
+    if (isMobile) {
+      setCollapsed(true);
+    } else {
+      setCollapsed(false);
+    }
+  }, [isMobile]);
+
+  // ✅ Fetch user + permission
   useEffect(() => {
     const fetchUserAndPermissions = async () => {
       try {
@@ -102,21 +142,10 @@ export default function SidebarMui({ onLogout, onNavigate }) {
 
         setUser(storedUser);
 
-        // 🔥 Call your API function
         const response = await getPermissionByUser(storedUser.id);
-
-        /*
-          Your API response:
-          {
-            success: true,
-            data: [ "DASHBOARD_VIEW", ... ]
-          }
-        */
-
         const permissionArray = response?.data || [];
 
         setPermissionKeys(permissionArray);
-
       } catch (error) {
         console.error("Permission fetch failed:", error);
         setPermissionKeys([]);
@@ -128,36 +157,77 @@ export default function SidebarMui({ onLogout, onNavigate }) {
     fetchUserAndPermissions();
   }, []);
 
+  const permissionSet = useMemo(
+    () => new Set(permissionKeys),
+    [permissionKeys]
+  );
 
-  const permissionSet = useMemo(() => new Set(permissionKeys), [permissionKeys]);
-
-  // ✅ filter sidebar dynamically
   const visibleLinks = useMemo(() => {
     return links.filter((l) => isAllowedLink(l, permissionSet));
   }, [permissionSet]);
 
-  // ✅ also hide settings from bottom if not allowed
   const canSeeSettings = permissionSet.has("SETTINGS_VIEW");
 
-    if (loading) {
+  if (loading) {
     return <SidebarSkeleton />;
   }
 
   return (
-    <Box sx={{ width: 260, height: "100%", bgcolor: "#fff", borderRight: "1px solid #E5E7EB", display: "flex", flexDirection: "column", p: 2 }}>
-      {/* Brand */}
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.2, px: 1, py: 1 }}>
-        <Avatar sx={{ bgcolor: "primary.main", width: 36, height: 36, fontWeight: 900, borderRadius: "12px" }}>W</Avatar>
-        <Box>
-          <Typography fontWeight={900} sx={{ lineHeight: 1.1 }}>WhatsApp</Typography>
-          <Typography variant="caption" color="text.secondary">Welcome {user?.name || "User"}</Typography>
+    <Box
+      sx={{
+        width: collapsed ? 80 : 260,
+        transition: "all 0.3s ease",
+        height: "100vh",
+        bgcolor: "#fff",
+        borderRight: "1px solid #E5E7EB",
+        display: "flex",
+        flexDirection: "column",
+        p: collapsed ? 1 : 2,
+      }}
+    >
+      {/* HEADER */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          px: 1,
+          py: 1,
+        }}
+      >
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Avatar
+            sx={{
+              bgcolor: "primary.main",
+              width: 36,
+              height: 36,
+              borderRadius: "12px",
+            }}
+          >
+            W
+          </Avatar>
+
+          {!collapsed && (
+            <Box>
+              <Typography fontWeight={900}>WhatsApp</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Welcome {user?.name || "User"}
+              </Typography>
+            </Box>
+          )}
         </Box>
+
+        {isMobile && (
+          <IconButton onClick={() => setCollapsed(!collapsed)}>
+            <MenuRoundedIcon />
+          </IconButton>
+        )}
       </Box>
 
       <Divider sx={{ my: 2 }} />
 
       {/* NAV */}
-      <List sx={{ px: 0, flex: 1 }}>
+      <List sx={{ flex: 1 }}>
         {visibleLinks.map((l) => (
           <ListItemButton
             key={l.to}
@@ -167,18 +237,41 @@ export default function SidebarMui({ onLogout, onNavigate }) {
             sx={{
               borderRadius: "14px",
               mb: 0.7,
-              px: 1.4,
+              justifyContent: collapsed ? "center" : "flex-start",
+              px: collapsed ? 1 : 1.4,
               py: 1.1,
-              "&.active": { bgcolor: "rgba(43, 179, 163, 0.12)" },
-              "&.active .MuiListItemIcon-root": { color: "primary.main" },
-              "&.active .MuiListItemText-primary": { color: "#0f172a", fontWeight: 800 },
+              "&.active": {
+                bgcolor: "rgba(43, 179, 163, 0.12)",
+              },
+              "&.active .MuiListItemIcon-root": {
+                color: "primary.main",
+              },
+              "&.active .MuiListItemText-primary": {
+                fontWeight: 800,
+              },
             }}
           >
-            <ListItemIcon sx={{ minWidth: 40, color: "#64748b" }}>{l.icon}</ListItemIcon>
-            <ListItemText
-              primary={l.label}
-              primaryTypographyProps={{ fontSize: 14, fontWeight: 600, color: "#334155" }}
-            />
+            <ListItemIcon
+              sx={{
+                minWidth: collapsed ? 0 : 40,
+                mr: collapsed ? 0 : 1,
+                justifyContent: "center",
+                color: "#64748b",
+              }}
+            >
+              {l.icon}
+            </ListItemIcon>
+
+            {!collapsed && (
+              <ListItemText
+                primary={l.label}
+                primaryTypographyProps={{
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: "#334155",
+                }}
+              />
+            )}
           </ListItemButton>
         ))}
       </List>
@@ -187,30 +280,57 @@ export default function SidebarMui({ onLogout, onNavigate }) {
       <Box sx={{ mt: "auto" }}>
         <Divider sx={{ my: 1.5 }} />
 
-        <List sx={{ px: 0 }}>
+        <List>
           {canSeeSettings && (
             <ListItemButton
               component={NavLink}
               to="/settings"
               onClick={onNavigate}
-              sx={{ borderRadius: "14px", px: 1.4, py: 1.1, mb: 0.7 }}
+              sx={{
+                borderRadius: "14px",
+                justifyContent: collapsed ? "center" : "flex-start",
+              }}
             >
-              <ListItemIcon sx={{ minWidth: 40, color: "#64748b" }}>
+              <ListItemIcon
+                sx={{
+                  minWidth: collapsed ? 0 : 40,
+                  justifyContent: "center",
+                }}
+              >
                 <SettingsRoundedIcon />
               </ListItemIcon>
-              <ListItemText primary="Settings" />
+
+              {!collapsed && <ListItemText primary="Settings" />}
             </ListItemButton>
           )}
 
-          <Tooltip title="Logout" placement="top">
-            <ListItemButton onClick={onLogout} sx={{ borderRadius: "14px", px: 1.4, py: 1.1 }}>
-              <ListItemIcon sx={{ minWidth: 40, color: "#ef4444" }}>
+          <Tooltip title="Logout">
+            <ListItemButton
+              onClick={onLogout}
+              sx={{
+                borderRadius: "14px",
+                justifyContent: collapsed ? "center" : "flex-start",
+              }}
+            >
+              <ListItemIcon
+                sx={{
+                  minWidth: collapsed ? 0 : 40,
+                  justifyContent: "center",
+                  color: "#ef4444",
+                }}
+              >
                 <LogoutRoundedIcon />
               </ListItemIcon>
-              <ListItemText
-                primary="Logout"
-                primaryTypographyProps={{ fontWeight: 700, color: "#ef4444" }}
-              />
+
+              {!collapsed && (
+                <ListItemText
+                  primary="Logout"
+                  primaryTypographyProps={{
+                    fontWeight: 700,
+                    color: "#ef4444",
+                  }}
+                />
+              )}
             </ListItemButton>
           </Tooltip>
         </List>
