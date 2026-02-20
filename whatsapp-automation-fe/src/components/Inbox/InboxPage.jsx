@@ -948,7 +948,7 @@ export default function InboxPage() {
     const showChat = !!activeContact?.id;
 
     return (
-      <div style={{ height: "100vh", background: "#f1f5f9" }}>
+      <div style={{ height: "93vh", background: "#f1f5f9" }}>
         {!showChat ? (
           <ContactsPanel
             q={q}
