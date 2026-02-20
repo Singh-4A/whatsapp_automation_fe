@@ -17,6 +17,7 @@ import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import SecurityIcon from "@mui/icons-material/Security";
 import { getPermissionByUser } from "../api/auth.api";
+import SidebarSkeleton from "./SidebarSkeleton ";
 
 const PERMISSION_MAP = {
   "/dashboard": "DASHBOARD_VIEW",
@@ -137,6 +138,10 @@ export default function SidebarMui({ onLogout, onNavigate }) {
 
   // ✅ also hide settings from bottom if not allowed
   const canSeeSettings = permissionSet.has("SETTINGS_VIEW");
+
+    if (loading) {
+    return <SidebarSkeleton />;
+  }
 
   return (
     <Box sx={{ width: 260, height: "100%", bgcolor: "#fff", borderRight: "1px solid #E5E7EB", display: "flex", flexDirection: "column", p: 2 }}>
