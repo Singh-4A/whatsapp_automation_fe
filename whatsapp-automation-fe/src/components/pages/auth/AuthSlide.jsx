@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { loginApi, signupApi } from "../../api/auth.api";
 
+
 import {
   Box,
   Paper,
@@ -34,6 +35,9 @@ import LinkedInIcon from "@mui/icons-material/LinkedIn";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
+import InputAdornment from "@mui/material/InputAdornment";
+import Visibility from "@mui/icons-material/Visibility";
+import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import { useAuth } from "../../../hooks/useAuth";
 
 export default function AuthSlideMui() {
@@ -43,7 +47,8 @@ export default function AuthSlideMui() {
   const [rightActive, setRightActive] = useState(false);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
-
+  const [showInPassword, setShowInPassword] = useState(false);
+  const [showUpPassword, setShowUpPassword] = useState(false);
   // Sign in
   const [inEmail, setInEmail] = useState("");
   const [inPass, setInPass] = useState("");
@@ -52,6 +57,8 @@ export default function AuthSlideMui() {
   const [upName, setUpName] = useState("");
   const [upEmail, setUpEmail] = useState("");
   const [upPass, setUpPass] = useState("");
+  const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+  const isAdmin = storedUser?.role === "ADMIN";
 
   const canSignIn = useMemo(
     () => inEmail.trim() && inPass.trim() && !loading,
@@ -240,13 +247,27 @@ export default function AuthSlideMui() {
                   />
                   <TextField
                     fullWidth
-                    type="password"
+                    type={showInPassword ? "text" : "password"}
                     placeholder="Password"
                     value={inPass}
                     onChange={(e) => setInPass(e.target.value)}
                     sx={{ mt: 1.2 }}
                     InputProps={{
-                      startAdornment: <LockOutlinedIcon sx={{ mr: 1, color: "text.disabled" }} />,
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <LockOutlinedIcon sx={{ color: "text.disabled" }} />
+                        </InputAdornment>
+                      ),
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            onClick={() => setShowInPassword(!showInPassword)}
+                            edge="end"
+                          >
+                            {showInPassword ? <VisibilityOff /> : <Visibility />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
                     }}
                   />
 
@@ -368,13 +389,27 @@ export default function AuthSlideMui() {
                   />
                   <TextField
                     fullWidth
-                    type="password"
+                    type={showUpPassword ? "text" : "password"}
                     placeholder="Password"
                     value={upPass}
                     onChange={(e) => setUpPass(e.target.value)}
                     sx={{ mt: 1.2 }}
                     InputProps={{
-                      startAdornment: <LockOutlinedIcon sx={{ mr: 1, color: "text.disabled" }} />,
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <LockOutlinedIcon sx={{ color: "text.disabled" }} />
+                        </InputAdornment>
+                      ),
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            onClick={() => setShowUpPassword(!showUpPassword)}
+                            edge="end"
+                          >
+                            {showUpPassword ? <VisibilityOff /> : <Visibility />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
                     }}
                   />
 
