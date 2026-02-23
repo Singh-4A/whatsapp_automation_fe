@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import "./InboxChat.css";
 import { markContactAsRead } from "../services/inboxApi";
+import Picker from '@emoji-mart/react';
+import emojiData from '@emoji-mart/data';
 
 /**
  * Expected message shape:
@@ -47,17 +49,25 @@ export default function ChatPanel({
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   const bodyRef = useRef(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   // ---------- scroll control ----------
   const autoScrollEnabledRef = useRef(true); // user bottom ke paas ho to true
   const [showJumpBtn, setShowJumpBtn] = useState(false);
   const BOTTOM_THRESHOLD = 140;
+  const audioRef = useRef(null);
 
   // ---------- attachment modal ----------
   const [attachOpen, setAttachOpen] = useState(false);
   const fileInputRef = useRef(null);
   const [attachKind, setAttachKind] = useState("image"); // image|video|pdf
   const [selectedFile, setSelectedFile] = useState(null);
+  const prevMsgCountRef = useRef(0);
+  const prevContactRef = useRef(null);
+
+
+  const textareaRef = useRef(null);
+  const emojiWrapperRef = useRef(null);
 
   const canChat = !!activeContact?.id;
 
@@ -105,7 +115,54 @@ export default function ChatPanel({
   }, [messages?.length]);
 
 
-  
+
+  const isFirstLoadRef = useRef(true);
+
+  // useEffect(() => {
+  //   if (!messages || !activeContact?.id) return;
+
+  //   const currentContact = activeContact.id;
+  //   const prevContact = prevContactRef.current;
+
+  //   const currentCount = messages.length;
+  //   const prevCount = prevMsgCountRef.current;
+
+  //   // ✅ First load → never play sound
+  //   if (isFirstLoadRef.current) {
+  //     isFirstLoadRef.current = false;
+  //     prevMsgCountRef.current = currentCount;
+  //     prevContactRef.current = currentContact;
+  //     return;
+  //   }
+
+  //   // ✅ If contact changed → reset but no sound
+  //   if (currentContact !== prevContact) {
+  //     prevMsgCountRef.current = currentCount;
+  //     prevContactRef.current = currentContact;
+  //     return;
+  //   }
+
+  //   // ✅ Only when exactly one new message added
+  //   if (currentCount > prevCount) {
+  //     const newMessages = messages.slice(prevCount);
+
+  //     const hasInbound = newMessages.some(
+  //       (msg) => msg?.direction === "INBOUND"
+  //     );
+
+  //     if (hasInbound) {
+  //       if (audioRef.current) {
+  //         audioRef.current.currentTime = 0;
+  //         audioRef.current.play().catch(() => { });
+  //       }
+  //     }
+  //   }
+
+  //   prevMsgCountRef.current = currentCount;
+  //   prevContactRef.current = currentContact;
+
+  // }, [messages, activeContact?.id]);
+
   useEffect(() => {
     if (!activeContact?.id) return;
 
@@ -303,6 +360,26 @@ export default function ChatPanel({
     setTimeout(() => jumpToBottom(true), 80);
   };
 
+
+  useEffect(() => {
+    function handleClickOutside(e) {
+      if (
+        emojiWrapperRef.current &&
+        !emojiWrapperRef.current.contains(e.target)
+      ) {
+        setShowEmojiPicker(false);
+      }
+    }
+
+    if (showEmojiPicker) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [showEmojiPicker]);
+
   if (!activeContact?.id) {
     return (
       <div className="wa-empty">
@@ -453,10 +530,20 @@ export default function ChatPanel({
               <button type="button" className="wa-toolbtn" onClick={openAttachModal} title="Attach">
                 📎
               </button>
+              <button
+                type="button"
+                className="wa-toolbtn"
+                onClick={() => setShowEmojiPicker(prev => !prev)}
+                title="Emoji"
+              >
+                😀
+              </button>
             </div>
 
             <div className="wa-input-wrap">
               <textarea
+                ref={textareaRef}
+
                 className="wa-input"
                 placeholder="Type a message"
                 value={text}
@@ -482,6 +569,39 @@ export default function ChatPanel({
                 disabled={sending || sessionBusy}
               />
             </div>
+
+            {showEmojiPicker && (
+              <div ref={emojiWrapperRef} className="wa-emoji-picker">
+                <Picker
+                  data={emojiData}
+                  onEmojiSelect={(emoji) => {
+                    const textarea = textareaRef.current;
+                    if (!textarea) return;
+
+                    const start = textarea.selectionStart;
+                    const end = textarea.selectionEnd;
+
+                    const newText =
+                      text.substring(0, start) +
+                      emoji.native +
+                      text.substring(end);
+
+                    setText(newText);
+
+                    setTimeout(() => {
+                      textarea.selectionStart =
+                        textarea.selectionEnd =
+                        start + emoji.native.length;
+                      textarea.focus();
+                    }, 0);
+                  }}
+                  theme="light"
+                  emojiSize={20}
+                  perLine={8}
+                  previewPosition="none"
+                />
+              </div>
+            )}
 
             <button className="wa-send" onClick={handleSend} disabled={sending || sessionBusy}>
               {sending ? "Sending…" : "Send"}
@@ -543,6 +663,9 @@ export default function ChatPanel({
           </div>
         </div>
       ) : null}
+
+      <audio ref={audioRef} src="/notification.mp3" preload="auto" />
+
     </div>
   );
 }
@@ -572,7 +695,7 @@ function Bubble({ m, onQuickReply }) {
   const header = meta?.header?.link || null;
   const headerType = String(meta?.header?.type || "").toUpperCase();
   const headerUrl = header?.url || meta?.header?.link || null;
-  const buttons = Array.isArray(meta?.templateButtons) ? meta.templateButtons : Array.isArray(meta?.interactive?.buttons) ? meta.interactive.buttons :  meta?.buttons||[]
+  const buttons = Array.isArray(meta?.templateButtons) ? meta.templateButtons : Array.isArray(meta?.interactive?.buttons) ? meta.interactive.buttons : meta?.buttons || []
     ;
 
   const contentText = String(m.content || "").trim();
@@ -635,6 +758,7 @@ function Bubble({ m, onQuickReply }) {
           {isOut ? <Ticks type={tickType} /> : null}
         </div>
       </div>
+
     </div>
   );
 }

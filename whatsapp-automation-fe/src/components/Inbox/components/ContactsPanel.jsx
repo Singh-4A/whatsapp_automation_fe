@@ -52,8 +52,16 @@ export default function ContactsPanel({
   onLoadMore,
 }) {
   // ✅ normalize rows (your API returns row.contact + row.lastMessage + unreadCount)
-  const rows = Array.isArray(contacts) ? contacts : [];
-  console.log(rows,"rows")
+  const rows = useMemo(() => {
+    const map = new Map();
+    for (const r of contacts || []) {
+      const id = r?.contact?.id;
+      if (!id) continue;
+      map.set(id, r);
+    }
+    return Array.from(map.values());
+  }, [contacts]);
+
 
   const grouped = useMemo(() => {
     const buckets = { Today: [], Yesterday: [], Earlier: [] };
@@ -106,7 +114,7 @@ export default function ContactsPanel({
     const time = formatTime(row?.lastMessage?.createdAt);
     return (
       <button
-        key={c?.id || phone || Math.random()}
+        key={`${c?.id || phone}`}
         className={`cp-row ${isActive ? "active" : ""}`}
         onClick={() => onPickContact?.(c)}
         type="button"

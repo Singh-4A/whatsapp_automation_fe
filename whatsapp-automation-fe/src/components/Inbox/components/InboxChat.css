@@ -349,6 +349,7 @@
   padding: 10px 10px;
   background:#ffffff;
   border-top: 1px solid #e2e8f0;
+  position: relative;
 }
 
 .wa-footer-inner{
@@ -564,4 +565,13 @@
   margin-top:6px;
   color:#64748b;
   font-size:13px;
+}
+
+.wa-emoji-picker {
+  position: absolute;
+  bottom: 70px;      /* input ke upar */
+  left: 60px;        /* emoji button ke paas */
+  z-index: 9999;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+  border-radius: 12px;
 }
