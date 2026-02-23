@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import "./InboxChat.css";
+import { markContactAsRead } from "../services/inboxApi";
 
 /**
  * Expected message shape:
@@ -41,6 +42,7 @@ export default function ChatPanel({
   // responsive
   isMobile = false,
   onBack,
+  businessId
 }) {
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
@@ -101,6 +103,17 @@ export default function ChatPanel({
       return;
     }
   }, [messages?.length]);
+
+
+  
+  useEffect(() => {
+    if (!activeContact?.id) return;
+
+    markContactAsRead({
+      businessId,
+      contactId: activeContact.id,
+    });
+  }, [activeContact?.id]);
 
   // auto scroll ONLY if user near bottom
   useEffect(() => {

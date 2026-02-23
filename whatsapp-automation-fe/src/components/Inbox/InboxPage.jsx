@@ -1024,6 +1024,7 @@ export default function InboxPage() {
           isTyping={activeIsTyping}
           onTyping={handleTypingEmit}
           isMobile={false}
+          businessId={businessId}
         />
       }
     />

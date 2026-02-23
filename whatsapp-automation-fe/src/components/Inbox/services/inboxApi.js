@@ -100,4 +100,15 @@ export async function pauseBotForContact({ businessId, contactId }) {
 export async function resumeBotForContact({ businessId, contactId }) {
   const { data } = await api.post(`/agents/resume-bot`, { businessId, contactId });
   return data?.data ?? data;
+
+
+}
+
+export async function markContactAsRead({ businessId, contactId }) {
+  const { data } = await api.post(`/mark-read`, {
+    businessId,
+    contactId,
+  });
+
+  return data?.data ?? data;
 }

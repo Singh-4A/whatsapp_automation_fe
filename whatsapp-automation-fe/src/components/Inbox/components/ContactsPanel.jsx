@@ -53,6 +53,7 @@ export default function ContactsPanel({
 }) {
   // ✅ normalize rows (your API returns row.contact + row.lastMessage + unreadCount)
   const rows = Array.isArray(contacts) ? contacts : [];
+  console.log(rows,"rows")
 
   const grouped = useMemo(() => {
     const buckets = { Today: [], Yesterday: [], Earlier: [] };
@@ -71,13 +72,13 @@ export default function ContactsPanel({
     }
 
     // sort each bucket by latest first
-  Object.keys(buckets).forEach((k) => {
-  buckets[k].sort((a, b) => {
-    const ta = a.__msgDate ? new Date(a.__msgDate).getTime() : -Infinity;
-    const tb = b.__msgDate ? new Date(b.__msgDate).getTime() : -Infinity;
-    return tb - ta; // latest first, no-date last
-  });
-});
+    Object.keys(buckets).forEach((k) => {
+      buckets[k].sort((a, b) => {
+        const ta = a.__msgDate ? new Date(a.__msgDate).getTime() : -Infinity;
+        const tb = b.__msgDate ? new Date(b.__msgDate).getTime() : -Infinity;
+        return tb - ta; // latest first, no-date last
+      });
+    });
 
     return buckets;
   }, [rows]);
@@ -100,10 +101,9 @@ export default function ContactsPanel({
     const isActive = c?.id && c.id === activeContactId;
     const name = c?.name || c?.phone || "Unknown";
     const phone = c?.phone || "";
-    const unread = Number(row?.unreadCount || 0);
+    const unread = Number(row?.unreadCount || 0); // ✅ FIXED
     const last = row?.lastMessage?.content || "";
-    const time = formatTime(row.__msgDate);
-
+    const time = formatTime(row?.lastMessage?.createdAt);
     return (
       <button
         key={c?.id || phone || Math.random()}
