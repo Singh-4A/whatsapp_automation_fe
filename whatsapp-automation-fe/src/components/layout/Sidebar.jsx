@@ -120,6 +120,7 @@ export default function SidebarMui({ onLogout, onNavigate }) {
   const [permissionKeys, setPermissionKeys] = useState([]);
   const [collapsed, setCollapsed] = useState(false);
 
+
   // ✅ Auto collapse for mobile
   useEffect(() => {
     if (isMobile) {
@@ -141,11 +142,9 @@ export default function SidebarMui({ onLogout, onNavigate }) {
         }
 
         setUser(storedUser);
-
-        const response = await getPermissionByUser(storedUser.id);
-        const permissionArray = response?.data || [];
-
+        const permissionArray = JSON.parse(localStorage.getItem("permissions") || "null");
         setPermissionKeys(permissionArray);
+        console.log("permissionArray")
       } catch (error) {
         console.error("Permission fetch failed:", error);
         setPermissionKeys([]);
@@ -153,8 +152,8 @@ export default function SidebarMui({ onLogout, onNavigate }) {
         setLoading(false);
       }
     };
-
     fetchUserAndPermissions();
+
   }, []);
 
   const permissionSet = useMemo(

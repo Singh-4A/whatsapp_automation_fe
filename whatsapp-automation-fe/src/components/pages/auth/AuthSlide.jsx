@@ -15,6 +15,19 @@ import {
   Divider,
 } from "@mui/material";
 
+const permissionRouteMap = {
+  DASHBOARD_VIEW: "/dashboard",
+  BUSINESS_VIEW: "/business",
+  WHATSAPP_VIEW: "/whatsapp",
+  TEMPLATE_VIEW: "/templates",
+  CAMPAIGN_VIEW: "/campaign",
+  CHAT_VIEW: "/chat",
+  PERMISSION_VIEW: "/permission",
+  AGENT_MANAGEMENT_VIEW: "/agents",
+  USER_MANAGEMENT_VIEW: "/users",
+  SETTINGS_VIEW: "/settings",
+};
+
 import FacebookIcon from "@mui/icons-material/Facebook";
 import GoogleIcon from "@mui/icons-material/Google";
 import LinkedInIcon from "@mui/icons-material/LinkedIn";
@@ -50,24 +63,36 @@ export default function AuthSlideMui() {
     [upName, upEmail, upPass, loading]
   );
 
-const handleLogin = async (e) => {
-  e.preventDefault();
-  setErr("");
-  setLoading(true);
-  try {
-    const res = await loginApi({ email: inEmail, password: inPass });
-    const payload = res?.data?.data || res?.data || res;
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setErr("");
+    setLoading(true);
 
-    login(payload);
+    try {
+      const res = await loginApi({ email: inEmail, password: inPass });
+      const payload = res?.data?.data || res?.data || res;
 
-    nav("/dashboard", { replace: true }); // ✅ direct
-  } catch (error) {
-    setErr(error?.response?.data?.message || "Login failed. Try again.");
-  } finally {
-    setLoading(false);
-  }
-};
+      const permissions = payload.permissions || [];
 
+      localStorage.setItem("permissions", JSON.stringify(permissions));
+
+      login(payload);
+
+      // ✅ First permission se redirect
+      if (permissions.length > 0) {
+        const firstPermission = permissions[0];
+        const redirectPath = permissionRouteMap[firstPermission] || "/dashboard";
+        nav(redirectPath, { replace: true });
+      } else {
+        nav("/no-access", { replace: true });
+      }
+
+    } catch (error) {
+      setErr(error?.response?.data?.message || "Login failed. Try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
   const handleSignup = async (e) => {
     e.preventDefault();
     setErr("");
