@@ -4,6 +4,7 @@ import { markContactAsRead } from "../services/inboxApi";
 import Picker from '@emoji-mart/react';
 import emojiData from '@emoji-mart/data';
 import { getSocket } from "../services/socket";
+import AgentNotificationListener from "./AgentNotificationListener";
 
 /**
  * Expected message shape:
@@ -704,7 +705,7 @@ export default function ChatPanel({
         </div>
       ) : null}
 
-      <audio ref={audioRef} src="/notification.mp3" preload="auto" />
+      <AgentNotificationListener />
 
     </div>
   );
