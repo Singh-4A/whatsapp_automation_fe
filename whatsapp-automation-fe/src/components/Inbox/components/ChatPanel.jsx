@@ -3,6 +3,7 @@ import "./InboxChat.css";
 import { markContactAsRead } from "../services/inboxApi";
 import Picker from '@emoji-mart/react';
 import emojiData from '@emoji-mart/data';
+import { getSocket } from "../services/socket";
 
 /**
  * Expected message shape:
@@ -64,7 +65,7 @@ export default function ChatPanel({
   const [selectedFile, setSelectedFile] = useState(null);
   const prevMsgCountRef = useRef(0);
   const prevContactRef = useRef(null);
-
+const socketRef = useRef(null);
 
   const textareaRef = useRef(null);
   const emojiWrapperRef = useRef(null);
@@ -162,6 +163,45 @@ export default function ChatPanel({
   //   prevContactRef.current = currentContact;
 
   // }, [messages, activeContact?.id]);
+
+
+  useEffect(() => {
+  const socket = getSocket();
+  socketRef.current = socket;
+
+  if (activeSession?.assignedAgentId) {
+    const room = `agent:${activeSession.assignedAgentId}`;
+    socket.emit("join", room);
+    console.log("🟢 Joined room:", room);
+  }
+
+  return () => {
+    // optional cleanup
+  };
+}, [activeSession?.assignedAgentId]);
+
+  useEffect(() => {
+    const socket = getSocket();
+
+    const handleAgentRequest = (data) => {
+      console.log("🚨 Agent Notification Received:", data);
+
+      // 🔔 play sound
+      if (audioRef.current) {
+        audioRef.current.currentTime = 0;
+        audioRef.current.play().catch(() => { });
+      }
+
+      // optional UI update
+      alert("New customer wants to talk to agent!");
+    };
+
+    socket.on("agent:new_request", handleAgentRequest);
+
+    return () => {
+      socket.off("agent:new_request", handleAgentRequest);
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeContact?.id) return;

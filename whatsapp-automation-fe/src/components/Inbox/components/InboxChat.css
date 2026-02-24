@@ -575,3 +575,12 @@
   box-shadow: 0 10px 30px rgba(0,0,0,0.15);
   border-radius: 12px;
 }
+
+.wa-alert-dot {
+  width: 10px;
+  height: 10px;
+  background: red;
+  border-radius: 50%;
+  display: inline-block;
+  margin-left: 6px;
+}

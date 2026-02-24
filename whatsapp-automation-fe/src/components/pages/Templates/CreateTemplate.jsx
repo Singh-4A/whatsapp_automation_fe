@@ -38,6 +38,7 @@ import LocalOfferRoundedIcon from "@mui/icons-material/LocalOfferRounded";
 import CloudUploadRoundedIcon from "@mui/icons-material/CloudUploadRounded";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import { createTemplateApi, uploadTemplateMediaApi } from "../../api/templates.api";
+import convertToJpg from "../../utils/convertToJpg "
 
 // -------------------------------
 // Options
@@ -633,29 +634,40 @@ export default function CreateTemplate() {
     if (type === BUTTON_TYPES.COPY_CODE) setButtons((p) => [...p, { type, text: d.button_copy, code: "" }]);
   };
 
-  const onFileSelected = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+const onFileSelected = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
 
-    if (!["IMAGE", "VIDEO", "DOCUMENT"].includes(headerType)) {
-      setToast({ open: true, msg: "Select Image/Video/Document header first", sev: "warning" });
-      return;
+  if (!["IMAGE", "VIDEO", "DOCUMENT"].includes(headerType)) {
+    setToast({ open: true, msg: "Select Image/Video/Document header first", sev: "warning" });
+    return;
+  }
+
+  try {
+    setUploading(true);
+
+    let finalFile = file;
+
+    // ✅ IMAGE ko JPG me convert karo
+    if (headerType === "IMAGE") {
+      finalFile = await convertToJpg(file);
     }
 
-    try {
-      setUploading(true);
-      const url = await uploadTemplateMediaApi({ file, mediaType: headerType });
-      setHeaderUrl(url);
-      setTouched((p) => ({ ...p, headerUrl: true }));
-      setToast({ open: true, msg: "Uploaded successfully", sev: "success" });
-    } catch (err) {
-      setToast({ open: true, msg: err?.message || "Upload failed", sev: "error" });
-    } finally {
-      setUploading(false);
-    }
-  };
+    const url = await uploadTemplateMediaApi({
+      file: finalFile,
+      mediaType: headerType,
+    });
 
+    setHeaderUrl(url);
+    setTouched((p) => ({ ...p, headerUrl: true }));
+    setToast({ open: true, msg: "Uploaded successfully", sev: "success" });
+  } catch (err) {
+    setToast({ open: true, msg: err?.message || "Upload failed", sev: "error" });
+  } finally {
+    setUploading(false);
+  }
+};
   const onCreate = async () => {
     setTouched({ name: true, body: true, headerText: true, headerUrl: true });
 
