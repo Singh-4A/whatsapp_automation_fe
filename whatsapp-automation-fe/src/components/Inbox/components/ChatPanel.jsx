@@ -65,7 +65,7 @@ export default function ChatPanel({
   const [selectedFile, setSelectedFile] = useState(null);
   const prevMsgCountRef = useRef(0);
   const prevContactRef = useRef(null);
-const socketRef = useRef(null);
+  const socketRef = useRef(null);
 
   const textareaRef = useRef(null);
   const emojiWrapperRef = useRef(null);
