@@ -7,12 +7,15 @@ export const createTemplateApi = async (payload) => {
 };
 
 
-export const uploadTemplateMediaApi = async (payload) => {
-  // backend: POST /api/templates/upload-media
-  const res = await api.post("/templates/upload-media", payload);
-  return res?.data;
-};
+export const uploadTemplateMediaApi = async ({ file, mediaType }) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("mediaType", mediaType);
 
+  const res = await api.post("/upload/file", formData);
+
+  return res?.data?.data?.url;   // ✅ ONLY URL return
+};
 
 
 export async function getTemplatesApi() {

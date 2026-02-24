@@ -553,7 +553,7 @@ export default function CreateTemplate() {
   const headerUrlError = useMemo(() => {
     if (headerType === "NONE" || headerType === "TEXT") return "";
     if (!touched.headerUrl) return "";
-    const v = headerUrl.trim();
+    const v = headerUrl?.trim();
     if (!v) return "Header media URL is required";
     if (!safeUrl(v)) return "Invalid URL";
     return "";
