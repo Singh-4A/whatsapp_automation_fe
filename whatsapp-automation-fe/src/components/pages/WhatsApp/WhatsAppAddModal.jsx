@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Button,
@@ -10,31 +10,54 @@ import {
   TextField,
   Typography,
   Alert,
+  Autocomplete,
 } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
-import { createWhatsAppAccount } from "../../api/whatsapp.api";
+
+import { createWhatsAppAccount, getBusinesses } from "../../api/whatsapp.api";
 
 
 export default function WhatsAppAddModal({ open, onClose, onCreated }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
 
+  const [businesses, setBusinesses] = useState([]);
+  const [selectedBusiness, setSelectedBusiness] = useState(null);
+
   const [phoneNumber, setPhoneNumber] = useState("");
   const [phoneNumberId, setPhoneNumberId] = useState("");
   const [wabaId, setWabaId] = useState("");
   const [accessToken, setAccessToken] = useState("");
 
+  // 🔥 Fetch businesses when modal opens
+  useEffect(() => {
+    if (open) {
+      fetchBusinesses();
+    }
+  }, [open]);
+
+  const fetchBusinesses = async () => {
+    try {
+      const res = await getBusinesses({ page: 1, limit: 50 });
+      setBusinesses(res?.data || []);
+    } catch (error) {
+      console.error("Failed to fetch businesses", error);
+    }
+  };
+
   const canSubmit = useMemo(() => {
     return (
+      selectedBusiness &&
       phoneNumber.trim() &&
       phoneNumberId.trim() &&
       wabaId.trim() &&
       accessToken.trim() &&
       !loading
     );
-  }, [phoneNumber, phoneNumberId, wabaId, accessToken, loading]);
+  }, [selectedBusiness, phoneNumber, phoneNumberId, wabaId, accessToken, loading]);
 
   const reset = () => {
+    setSelectedBusiness(null);
     setPhoneNumber("");
     setPhoneNumberId("");
     setWabaId("");
@@ -54,6 +77,7 @@ export default function WhatsAppAddModal({ open, onClose, onCreated }) {
     setLoading(true);
     try {
       await createWhatsAppAccount({
+        businessId: selectedBusiness.id, // 🔥 Important
         phoneNumber,
         phoneNumberId,
         wabaId,
@@ -71,7 +95,14 @@ export default function WhatsAppAddModal({ open, onClose, onCreated }) {
 
   return (
     <Dialog open={open} onClose={handleClose} fullWidth maxWidth="sm">
-      <DialogTitle sx={{ fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <DialogTitle
+        sx={{
+          fontWeight: 900,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
         Add WhatsApp Account (Meta)
         <IconButton onClick={handleClose}>
           <CloseRoundedIcon />
@@ -86,6 +117,23 @@ export default function WhatsAppAddModal({ open, onClose, onCreated }) {
         {err ? <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert> : null}
 
         <Stack spacing={1.3}>
+          
+          {/* 🔥 Business AutoComplete */}
+          <Autocomplete
+            options={businesses}
+            getOptionLabel={(option) => option.name}
+            value={selectedBusiness}
+            onChange={(e, value) => setSelectedBusiness(value)}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Select Business"
+                placeholder="Choose business"
+              />
+            )}
+            fullWidth
+          />
+
           <TextField
             label="Phone Number"
             placeholder="15551234567"
@@ -93,6 +141,7 @@ export default function WhatsAppAddModal({ open, onClose, onCreated }) {
             onChange={(e) => setPhoneNumber(e.target.value)}
             fullWidth
           />
+
           <TextField
             label="Phone Number ID"
             placeholder="918800967991306"
@@ -100,6 +149,7 @@ export default function WhatsAppAddModal({ open, onClose, onCreated }) {
             onChange={(e) => setPhoneNumberId(e.target.value)}
             fullWidth
           />
+
           <TextField
             label="WABA ID"
             placeholder="1939025857498207"
@@ -107,6 +157,7 @@ export default function WhatsAppAddModal({ open, onClose, onCreated }) {
             onChange={(e) => setWabaId(e.target.value)}
             fullWidth
           />
+
           <TextField
             label="Access Token"
             placeholder="EAAG... (Meta token)"

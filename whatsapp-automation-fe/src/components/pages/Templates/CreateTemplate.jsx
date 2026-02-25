@@ -23,6 +23,7 @@ import {
   ToggleButtonGroup,
   Typography,
   CircularProgress,
+  Autocomplete,
 } from "@mui/material";
 
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
@@ -39,6 +40,7 @@ import CloudUploadRoundedIcon from "@mui/icons-material/CloudUploadRounded";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import { createTemplateApi, uploadTemplateMediaApi } from "../../api/templates.api";
 import convertToJpg from "../../utils/convertToJpg "
+import { getBusinesses, getWhatsAppByBusiness } from "../../api/whatsapp.api";
 
 // -------------------------------
 // Options
@@ -448,6 +450,15 @@ export default function CreateTemplate() {
 
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState({ open: false, msg: "", sev: "success" });
+
+
+
+  const [businesses, setBusinesses] = useState([]);
+  const [selectedBusiness, setSelectedBusiness] = useState(null);
+
+  const [waAccounts, setWaAccounts] = useState([]);
+  const [selectedWa, setSelectedWa] = useState(null);
+
   const navigate = useNavigate();
 
 
@@ -491,6 +502,49 @@ export default function CreateTemplate() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language]);
+
+
+
+  // 🔥 Load Businesses
+  useEffect(() => {
+    const fetchBusinesses = async () => {
+      try {
+        const res = await getBusinesses({ page: 1, limit: 100 });
+
+        const list = res?.data?.data ?? res?.data ?? [];
+        setBusinesses(list || []);
+      } catch (err) {
+        console.error("Failed to fetch businesses", err);
+      }
+    };
+
+    fetchBusinesses();
+  }, []);
+
+
+
+
+  // 🔥 Load WA Accounts based on selected business
+  useEffect(() => {
+    if (!selectedBusiness?.id) {
+      setWaAccounts([]);
+      setSelectedWa(null);
+      return;
+    }
+
+    const fetchWa = async () => {
+      try {
+        const data = await getWhatsAppByBusiness(selectedBusiness.id);
+        setWaAccounts(data?.data || []);
+        console.log(data?.data,"gat")
+      } catch (err) {
+        console.error("Failed to fetch WA accounts", err);
+      }
+    };
+
+    fetchWa();
+  }, [selectedBusiness]);
+
 
   const counts = useMemo(() => {
     const quick = buttons.filter((b) => b.type === BUTTON_TYPES.QUICK_REPLY).length;
@@ -564,6 +618,8 @@ export default function CreateTemplate() {
     if (!name.trim()) return false;
     if (!isMetaNameValid(name.trim())) return false;
     if (!bodyText.trim()) return false;
+    if (!selectedBusiness) return false;
+    if (!selectedWa) return false;
 
     if (headerType === "TEXT") {
       if (!headerText.trim()) return false;
@@ -597,6 +653,8 @@ export default function CreateTemplate() {
       category,
       language,
       bodyText,
+      businessId: selectedBusiness?.id,
+      phoneNumberId: selectedWa?.phoneNumberId,
     };
 
     if (varsArray.length) p.variables = varsArray;
@@ -634,40 +692,40 @@ export default function CreateTemplate() {
     if (type === BUTTON_TYPES.COPY_CODE) setButtons((p) => [...p, { type, text: d.button_copy, code: "" }]);
   };
 
-const onFileSelected = async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = "";
-  if (!file) return;
+  const onFileSelected = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
 
-  if (!["IMAGE", "VIDEO", "DOCUMENT"].includes(headerType)) {
-    setToast({ open: true, msg: "Select Image/Video/Document header first", sev: "warning" });
-    return;
-  }
-
-  try {
-    setUploading(true);
-
-    let finalFile = file;
-
-    // ✅ IMAGE ko JPG me convert karo
-    if (headerType === "IMAGE") {
-      finalFile = await convertToJpg(file);
+    if (!["IMAGE", "VIDEO", "DOCUMENT"].includes(headerType)) {
+      setToast({ open: true, msg: "Select Image/Video/Document header first", sev: "warning" });
+      return;
     }
 
-    const url = await uploadTemplateMediaApi({
-      file: finalFile,
-      mediaType: headerType,
-    });
+    try {
+      setUploading(true);
 
-    setHeaderUrl(url);
-    setTouched((p) => ({ ...p, headerUrl: true }));
-    setToast({ open: true, msg: "Uploaded successfully", sev: "success" });
-  } catch (err) {
-    setToast({ open: true, msg: err?.message || "Upload failed", sev: "error" });
-  } finally {
-    setUploading(false);
-  }
-};
+      let finalFile = file;
+
+      // ✅ IMAGE ko JPG me convert karo
+      if (headerType === "IMAGE") {
+        finalFile = await convertToJpg(file);
+      }
+
+      const url = await uploadTemplateMediaApi({
+        file: finalFile,
+        mediaType: headerType,
+      });
+
+      setHeaderUrl(url);
+      setTouched((p) => ({ ...p, headerUrl: true }));
+      setToast({ open: true, msg: "Uploaded successfully", sev: "success" });
+    } catch (err) {
+      setToast({ open: true, msg: err?.message || "Upload failed", sev: "error" });
+    } finally {
+      setUploading(false);
+    }
+  };
   const onCreate = async () => {
     setTouched({ name: true, body: true, headerText: true, headerUrl: true });
 
@@ -750,6 +808,33 @@ const onFileSelected = async (e) => {
           <Stack spacing={1.5} sx={{ minWidth: 0 }}>
             <Section title="Template details">
               <Stack spacing={1.2}>
+                {/* 🔥 Business Selection */}
+                <Autocomplete
+                  options={businesses}
+                  getOptionLabel={(option) => option.name || ""}
+                  value={selectedBusiness}
+                  onChange={(e, value) => setSelectedBusiness(value)}
+                  renderInput={(params) => (
+                    <TextField {...params} label="Select Business*" fullWidth />
+                  )}
+                />
+
+                {/* 🔥 WhatsApp Account Selection */}
+                <Autocomplete
+                  options={waAccounts}
+                  getOptionLabel={(option) =>
+                    option.phoneNumber
+                      ? `${option.phoneNumber}`
+                      : ""
+                  }
+                  value={selectedWa}
+                  onChange={(e, value) => setSelectedWa(value)}
+                  disabled={!selectedBusiness}
+                  renderInput={(params) => (
+                    <TextField {...params} label="Select WhatsApp Account*" fullWidth />
+                  )}
+                />
+
                 <TextField
                   label="Template name*"
                   value={name}
