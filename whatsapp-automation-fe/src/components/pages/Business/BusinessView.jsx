@@ -20,7 +20,7 @@ import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 
 import { getBusinessById } from "../../api/bussines.api";
-import { getWhatsAppByBusiness } from "../../api/whatsapp.api";
+import { getWhatsAppByBusinessId } from "../../api/whatsapp.api";
 
 export default function BusinessView() {
   const { id } = useParams();
@@ -45,7 +45,7 @@ export default function BusinessView() {
         setBusiness(biz);
 
         // ✅ 2) WhatsApp (optional)
-        const waRes = await getWhatsAppByBusiness(id).catch(() => null);
+        const waRes = await getWhatsAppByBusinessId(id).catch(() => null);
         const waRow = waRes?.data?.[0] || null;
 
         if (!mounted) return;

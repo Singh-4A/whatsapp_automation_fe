@@ -55,6 +55,13 @@ export const getBusinesses = async ({ page = 1, limit = 10, q = "" }) => {
 
 // ✅ Get WhatsApp accounts by business
 export const getWhatsAppByBusiness = async (businessId) => {
+  const res = await api.get(`/whatsapp/all`, {
+    params: {  page: 1, limit: 50 },
+  });
+  return res?.data;
+};
+
+export const getWhatsAppByBusinessId = async (businessId) => {
   const res = await api.get(`/whatsapp/${businessId}`);
   return res?.data;
 };
