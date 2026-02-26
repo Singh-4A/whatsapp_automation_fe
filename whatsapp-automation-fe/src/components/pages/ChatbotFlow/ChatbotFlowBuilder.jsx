@@ -140,11 +140,10 @@ function parseTemplatePreview(tplLike) {
 
 /* ---------------- geometry / layout ---------------- */
 const NODE_W = 260;
-const X_GAP = 140;
+const X_GAP = 220;
 const Y_GAP = 150;
 
-const STAGE_W = 5200;
-const STAGE_H = 3600;
+
 
 const nodeVisualHeight = (node) => {
   if (!node) return 120;
@@ -172,8 +171,7 @@ const bezierPath = (from, to) => {
   const ady = Math.abs(dy);
 
   const r = Math.max(8, Math.min(16, adx * 0.08 + ady * 0.04));
-
-  let midY = from.y + Math.max(40, Math.min(160, dy * 0.45));
+  let midY = from.y + dy / 2;
   if (dy < 80) midY = (from.y + to.y) / 2;
 
   const y1 = midY;
@@ -928,6 +926,10 @@ export default function ChatbotFlowBuilder() {
       },
     };
   }, [startNode, byId, getChildren, measuredHeights]);
+
+
+  const STAGE_W = Math.max(6000, layout?.bounds?.maxX + 400 || 6000);
+  const STAGE_H = Math.max(4000, layout?.bounds?.maxY + 400 || 4000);
 
   /* ============================ Auto fit-to-graph ============================ */
   const fitToGraph = useCallback(() => {

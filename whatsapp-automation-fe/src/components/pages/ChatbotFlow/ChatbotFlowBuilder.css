@@ -185,17 +185,18 @@
   z-index:20;
 }
 
-.wire-path{
-  fill:none;
-  stroke:var(--wire);
-  stroke-width:2.2;
-  stroke-linecap:round;
-  stroke-linejoin:round;
+.wire-path {
+  stroke: #94a3b8;     /* medium slate gray */
+  stroke-width: 2.4;   /* slightly thicker */
+  fill: none;
+  opacity: 0.85;       /* more visible */
 }
 
-.wire-path--active{
-  stroke:var(--wireActive);
-  stroke-width:3.1;
+.wire-path--active {
+  stroke: #ff2e74;
+  stroke-width: 3.2;
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(255, 46, 116, 0.35));
 }
 
 .wire-label rect{
