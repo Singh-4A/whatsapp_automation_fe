@@ -457,6 +457,8 @@ export default function ChatbotFlowBuilder() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [editNodeId, setEditNodeId] = useState("");
 
+  const [executionMode, setExecutionMode] = useState(false);
+
   // attach info
   const [attachParent, setAttachParent] = useState(null);
   const [attachMode, setAttachMode] = useState("NEXT"); // NEXT | OPTION
@@ -1045,17 +1047,32 @@ export default function ChatbotFlowBuilder() {
       }
 
       const d = bezierPath(from, to);
-
       const active =
-        (selectedNodeId && (e.fromId === selectedNodeId || e.toId === selectedNodeId)) ||
-        (hoveredNodeId && (e.fromId === hoveredNodeId || e.toId === hoveredNodeId));
+        selectedNodeId &&
+        (e.fromId === selectedNodeId ||
+          e.toId === selectedNodeId ||
+          layout.edges.some(
+            edge =>
+              edge.fromId === selectedNodeId &&
+              edge.toId === e.fromId
+          ));
 
       const lp = edgeLabelPos(from, to);
       const showLabel = !!e.label && active;
 
       return (
         <g key={`${e.fromId}->${e.toId}:${e.label}:${e.optIndex ?? "n"}`}>
-          <path d={d} vectorEffect="non-scaling-stroke" className={`wire-path ${active ? "wire-path--active" : ""}`} />
+          <path
+            d={d}
+            className={[
+              "wire-path",
+              "wire-dashed",
+              executionMode ? "wire-active wire-animate" : active ? "wire-active wire-animate" : ""
+            ].join(" ")}
+            style={{
+              strokeWidth: 2.4 / zoom
+            }}
+          />
           {showLabel ? (
             <g className="wire-label">
               <rect x={lp.x - 70} y={lp.y - 12} width="140" height="22" rx="11" />
@@ -1362,28 +1379,29 @@ export default function ChatbotFlowBuilder() {
           </button>
 
           <div>
-            <div className="builder-title">Workflow Manager</div>
-            <div className="builder-sub">
-              Flow: <b>{flowId}</b>
-              {campaignId ? (
-                <>
-                  {" "}
-                  • Campaign: <b>{campaignId}</b>
-                </>
-              ) : null}
-              {businessIdFromQS ? (
-                <>
-                  {" "}
-                  • Business: <b>{businessIdFromQS}</b>
-                </>
-              ) : null}
+            <div className="builder-title">
+              Workflow Manager
             </div>
           </div>
         </div>
+        <div style={{
+          display: 'flex',
+          gap: "10px",
+          alignItems: 'center'
+        }}>
+          <button
+            className={`preview-toggle ${executionMode ? "preview-on" : ""}`}
+            onClick={() => setExecutionMode(p => !p)}
+          >
+            {executionMode ? "⏹ Stop Preview" : "▶ Preview Flow"}
+          </button>
 
-        <button className="builder-btn" onClick={fetchNodes} disabled={loading}>
-          {loading ? "Loading..." : "Refresh"}
-        </button>
+          <button className="builder-btn" onClick={fetchNodes} disabled={loading}>
+            {loading ? "Loading..." : "Refresh"}
+          </button>
+        </div>
+
+
       </div>
 
       {pageError ? <div className="builder-error">{pageError}</div> : null}
