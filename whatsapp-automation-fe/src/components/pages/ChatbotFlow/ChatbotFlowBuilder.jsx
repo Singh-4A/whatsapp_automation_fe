@@ -53,7 +53,7 @@ import {
 
 import { getApprovedTemplates } from "../../api/whatsapp.api"; // adjust path if different
 
-const NODE_TYPES = ["TEXT", "OPTIONS", "TEMPLATE", "END"];
+const NODE_TYPES = ["TEXT", "OPTIONS", "LIST", "TEMPLATE", "END"];
 
 /* ---------------- helpers ---------------- */
 const safeArr = (v) => (Array.isArray(v) ? v : []);
@@ -80,7 +80,10 @@ const normalizeNode = (n) => {
     flowId: pick(n, "flowId", "flow_id"),
     keywords: Array.isArray(pick(n, "keywords")) ? pick(n, "keywords") : [],
     options: Array.isArray(rawOptions)
-      ? rawOptions.slice(0, 3).map((o) => ({
+      ? (pick(n, "type") === "LIST"
+        ? rawOptions.slice(0, 10)
+        : rawOptions.slice(0, 3)
+      ).map((o) => ({
         ...o,
         title: o?.title || "",
         nextNodeId: pick(o, "nextNodeId", "next_node_id"),
@@ -147,11 +150,21 @@ const Y_GAP = 150;
 
 const nodeVisualHeight = (node) => {
   if (!node) return 120;
-  const optCount = Array.isArray(node.options) ? Math.min(3, node.options.length) : 0;
+  const optCount = Array.isArray(node.options)
+    ? Math.min(node.type === "LIST" ? 10 : 3, node.options.length)
+    : 0;
   if (node.type === "END") return 115;
   if (optCount > 0) {
-    const base = node.type === "TEMPLATE" ? 160 : node.type === "OPTIONS" ? 165 : 150;
-    return base + optCount * 44;
+    const base =
+      node.type === "TEMPLATE"
+        ? 160
+        : node.type === "OPTIONS"
+          ? 165
+          : 150;
+
+    const rowHeight = node.type === "LIST" ? 36 : 44;
+
+    return base + optCount * rowHeight;
   }
   if (node.type === "OPTIONS") return 165;
   if (node.type === "TEMPLATE") return 160;
@@ -192,11 +205,11 @@ const bezierPath = (from, to) => {
   ].join(" ");
 };
 
-const edgeLabelPos = (from, to) => ({
-  x: (from.x + to.x) / 2,
-  y: (from.y + to.y) / 2 - 10,
-});
-
+const edgeLabelPos = (pathEl) => {
+  const len = pathEl.getTotalLength();
+  const mid = pathEl.getPointAtLength(len / 2);
+  return { x: mid.x, y: mid.y };
+};
 /* ✅ Template Picker Dialog */
 function TemplatePickerDialog({ open, onClose, businessId, onSelect, selectedTemplateId }) {
   const [loading, setLoading] = useState(false);
@@ -456,6 +469,7 @@ export default function ChatbotFlowBuilder() {
   // edit mode
   const [isEditMode, setIsEditMode] = useState(false);
   const [editNodeId, setEditNodeId] = useState("");
+  const [optionsArr, setOptionsArr] = useState(Array(10).fill(""));
 
   const [executionMode, setExecutionMode] = useState(false);
 
@@ -578,11 +592,12 @@ export default function ChatbotFlowBuilder() {
 
       const hasNext = !!node.nextNodeId;
 
-      // TEXT: only next matters
-      if (node.type === "TEXT") return hasNext;
+      const opts = Array.isArray(node.options)
+        ? (node?.type === "LIST"
+          ? node.options.slice(0, 10)
+          : node.options.slice(0, 3))
+        : [];
 
-      // OPTIONS / TEMPLATE: lock only if next exists OR ALL options are linked (not just one)
-      const opts = Array.isArray(node.options) ? node.options.slice(0, 3) : [];
       if (opts.length) {
         const allLinked = opts.every((o) => !!o?.nextNodeId);
         return hasNext || allLinked;
@@ -620,9 +635,18 @@ export default function ChatbotFlowBuilder() {
   const getParentOptionsBase = useCallback(
     (parent) => {
       if (!parent) return [];
-      const existing = Array.isArray(parent.options) ? parent.options.slice(0, 3) : null;
-      if (existing && existing.length) return existing.map((o) => ({ title: o.title, nextNodeId: o.nextNodeId || null }));
-
+      const existing = Array.isArray(parent.options)
+        ? (parent.type === "LIST"
+          ? parent.options.slice(0, 10)
+          : parent.options.slice(0, 3))
+        : null;
+      if (existing && existing.length) {
+        const limit = parent.type === "LIST" ? 10 : 3;
+        return existing.slice(0, limit).map((o) => ({
+          title: o.title,
+          nextNodeId: o.nextNodeId || null
+        }));
+      }
       if (parent.type === "TEMPLATE" && parent.templateId) {
         const preview = tplCache[String(parent.templateId)] || null;
         const btns = Array.isArray(preview?.buttons) ? preview.buttons : [];
@@ -680,20 +704,26 @@ export default function ChatbotFlowBuilder() {
   };
 
   const buildOptionsPayload = () => {
-    const arr = [opt1, opt2, opt3]
+    return optionsArr
       .map((t) => String(t || "").trim())
       .filter(Boolean)
-      .slice(0, 3);
-    return arr.map((title) => ({ title, nextNodeId: null }));
+      .slice(0, nodeType === "LIST" ? 10 : 3)
+      .map((title) => ({
+        title,
+        nextNodeId: null,
+      }));
   };
 
   const isFormValid = useMemo(() => {
     const msgOk = nodeType === "TEMPLATE" ? true : String(message || "").trim().length > 0;
     const tplOk = nodeType === "TEMPLATE" ? String(templateId || "").trim().length > 0 : true;
-    const optOk = nodeType === "OPTIONS" ? buildOptionsPayload().length > 0 : true;
+    const optOk =
+      nodeType === "OPTIONS" || nodeType === "LIST"
+        ? buildOptionsPayload().length > 0
+        : true;
     return msgOk && tplOk && optOk;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodeType, message, templateId, opt1, opt2, opt3]);
+  }, [nodeType, message, templateId, optionsArr]);
 
   /* ============================ Create / Update ============================ */
   const submitCreateOrUpdate = async () => {
@@ -714,7 +744,10 @@ export default function ChatbotFlowBuilder() {
           message: nodeType === "TEMPLATE" ? "" : String(message || "").trim(),
           keywords: kw,
           templateId: nodeType === "TEMPLATE" ? String(templateId).trim() : null,
-          options: nodeType === "OPTIONS" ? buildOptionsPayload() : null,
+          options:
+            nodeType === "OPTIONS" || nodeType === "LIST"
+              ? buildOptionsPayload()
+              : null,
         };
 
         await updateChatbotNode(editNodeId, payload);
@@ -739,7 +772,10 @@ export default function ChatbotFlowBuilder() {
         message: nodeType === "TEMPLATE" ? "" : String(message || "").trim(),
         keywords: kw,
         templateId: nodeType === "TEMPLATE" ? String(templateId).trim() : null,
-        options: nodeType === "OPTIONS" ? buildOptionsPayload() : null,
+        options:
+          nodeType === "OPTIONS" || nodeType === "LIST"
+            ? buildOptionsPayload()
+            : null,
         linkFromNodeId: parent && effectiveAttachMode === "NEXT" ? parent.id : null,
         previousNodeId: parent ? parent.id : null,
         isStart: false,
@@ -750,7 +786,10 @@ export default function ChatbotFlowBuilder() {
 
       // ✅ link to option (ONLY selected option, others stay enabled)
       if (parent && effectiveAttachMode === "OPTION") {
-        const opts = parentBaseOpts.slice(0, 3);
+        const opts =
+          parent?.type === "LIST"
+            ? (parent.options || []).slice(0, 10)
+            : (parent.options || []).slice(0, 3);
         const idx = Math.max(0, Math.min(attachOptionIndex, Math.max(0, opts.length - 1)));
 
         const nextOpts = opts.map((o, i) => (i === idx ? { ...o, nextNodeId: created.id } : o));
@@ -794,25 +833,39 @@ export default function ChatbotFlowBuilder() {
   /* ============================ Children (DYNAMIC) ============================ */
   const getChildren = useCallback((n) => {
     if (!n) return [];
-    if (n.type === "END") return [];
 
-    const opts = Array.isArray(n.options) ? n.options.slice(0, 3) : [];
-    const optKids = opts
-      .map((o, i) => ({
-        id: o?.nextNodeId || null,
-        label: o?.title || "",
-        kind: "option",
-        optIndex: i,
-      }))
-      .filter((x) => !!x.id);
+    const result = [];
 
-    if (optKids.length) return optKids;
+    const opts = Array.isArray(n.options)
+      ? (n.type === "LIST"
+        ? n.options.slice(0, 10)
+        : n.options.slice(0, 3))
+      : [];
 
-    if (n.nextNodeId) return [{ id: n.nextNodeId, label: "", kind: "next", optIndex: null }];
+    if (opts.length) {
+      opts.forEach((o, i) => {
+        result.push({
+          id: `${n.id}-opt-${i}`,   // virtual id
+          realNodeId: o?.nextNodeId || null,
+          label: o?.title || "",
+          kind: "option",
+          parentId: n.id
+        });
+      });
+
+      return result;
+    }
+
+    if (n.nextNodeId) {
+      return [{
+        id: n.nextNodeId,
+        label: "",
+        kind: "next"
+      }];
+    }
 
     return [];
   }, []);
-
   /* ============================ Layout (tree) ============================ */
   const layout = useMemo(() => {
     if (!startNode)
@@ -827,6 +880,39 @@ export default function ChatbotFlowBuilder() {
     const visited = new Set();
 
     const dfs = (id, depth, laneStart) => {
+
+      // ✅ OPTION VIRTUAL NODE HANDLE
+      if (id.includes("-opt-")) {
+
+        const parts = id.split("-opt-");
+        const parentId = parts[0];
+        const optIndex = Number(parts[1]);
+
+        const parent = byId.get(parentId);
+        if (!parent) return { lanes: 1, laneCenter: laneStart };
+
+        const opt = parent.options?.[optIndex];
+        const realId = opt?.nextNodeId;
+
+        pos.set(id, { lane: laneStart, depth });
+
+        // if option linked → continue DFS to real node
+        if (realId) {
+          edges.push({
+            fromId: id,
+            toId: realId,
+            label: "",
+            kind: "next"
+          });
+
+          const childRes = dfs(realId, depth + 1, laneStart);
+          return { lanes: childRes.lanes, laneCenter: laneStart };
+        }
+
+        return { lanes: 1, laneCenter: laneStart };
+      }
+
+      // ✅ NORMAL NODE
       const n = byId.get(id);
       if (!n) return { lanes: 1, laneCenter: laneStart };
       if (visited.has(id)) return { lanes: 1, laneCenter: laneStart };
@@ -843,12 +929,12 @@ export default function ChatbotFlowBuilder() {
       let totalLanes = 0;
 
       for (const k of kids) {
+
         edges.push({
           fromId: id,
           toId: k.id,
           label: k.label || "",
           kind: k.kind,
-          optIndex: k.optIndex,
         });
 
         const childRes = dfs(k.id, depth + 1, cursor);
@@ -882,11 +968,18 @@ export default function ChatbotFlowBuilder() {
 
     const yOfDepth = [];
     let acc = 0;
-    for (let d = 0; d <= maxDepth; d++) {
-      yOfDepth[d] = acc;
-      acc += (depthMax.get(d) || 140) + 150;
-    }
+    const BASE_GAP = 120;   // minimum vertical spacing
 
+    for (let d = 0; d <= maxDepth; d++) {
+      const depthHeight = depthMax.get(d) || 140;
+
+      yOfDepth[d] = acc;
+
+      // 🔥 dynamic spacing based on card height
+      const dynamicGap = Math.max(BASE_GAP, depthHeight * 0.5);
+
+      acc += depthHeight + dynamicGap;
+    }
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -894,10 +987,22 @@ export default function ChatbotFlowBuilder() {
 
     const pxPos = new Map();
     for (const [id, p] of pos.entries()) {
-      const w = 260;
-      const h = getH(id);
 
-      const x = p.lane * (260 + 140);
+      const isOptionNode = id.includes("-opt-");
+
+      const NODE_WIDTH = 260;
+      const OPTION_WIDTH = 160;
+      const H_GAP = 200;
+
+      const w = isOptionNode ? OPTION_WIDTH : NODE_WIDTH;
+      const h = isOptionNode ? 44 : getH(id);
+
+      // 🔥 lane width always based on full node width
+      const LANE_WIDTH = NODE_WIDTH + H_GAP;
+
+      // 🔥 center node inside lane
+      const x = p.lane * LANE_WIDTH + (LANE_WIDTH - w) / 2;
+
       const y = yOfDepth[p.depth];
 
       pxPos.set(id, { x, y, w, h, depth: p.depth });
@@ -1018,6 +1123,42 @@ export default function ChatbotFlowBuilder() {
     setIsPanning(false);
   }, []);
 
+  const EdgePath = ({ d, zoom, showLabel, label, className }) => {
+    const pathRef = React.useRef(null);
+    const [lp, setLp] = React.useState(null);
+
+    React.useEffect(() => {
+      if (pathRef.current) {
+        const len = pathRef.current.getTotalLength();
+        const mid = pathRef.current.getPointAtLength(len / 2);
+        setLp({ x: mid.x, y: mid.y });
+      }
+    }, [d, zoom]);
+
+    return (
+      <>
+        <path
+          ref={pathRef}
+          d={d}
+          className={className}
+          style={{ strokeWidth: 2.4 / zoom }}
+        />
+
+        {showLabel && lp && (
+          <g
+            className="wire-label"
+            transform={`translate(${lp.x}, ${lp.y - 10})`}
+          >
+            <rect x={-70} y={-12} width="140" height="22" rx="11" />
+            <text x="0" y="4" textAnchor="middle">
+              {label}
+            </text>
+          </g>
+        )}
+      </>
+    );
+  };
+
   /* ============================ Edges (from + button) ============================ */
   const renderEdges = () => {
     return layout.edges.map((e) => {
@@ -1025,11 +1166,24 @@ export default function ChatbotFlowBuilder() {
       const b = layout.pos.get(e.toId);
       if (!a || !b) return null;
 
-      const OUTSET = 6 / zoom;
+      const OUTSET = Math.max(6, a.h * 0.05) / zoom;
 
-      let from = { x: a.x + a.w / 2, y: a.y + a.h + OUTSET };
-      let to = { x: b.x + b.w / 2, y: b.y - OUTSET };
+      let from;
+      let to;
+      const isFromOption = e.fromId.includes("-opt-");
+      const isToOption = e.toId.includes("-opt-");
 
+      // FROM → always bottom center
+      from = {
+        x: a.x + a.w / 2,
+        y: isFromOption ? a.y + a.h : a.y + a.h
+      };
+
+      // TO → always top center
+      to = {
+        x: b.x + b.w / 2,
+        y: isToOption ? b.y : b.y
+      };
       if (e.kind === "option" && typeof e.optIndex === "number") {
         const cardEl = document.querySelector(`.node-card[data-nodeid="${e.fromId}"]`);
         const rowEl = cardEl?.querySelector(`.node-optrow[data-optindex="${e.optIndex}"]`);
@@ -1057,30 +1211,25 @@ export default function ChatbotFlowBuilder() {
               edge.toId === e.fromId
           ));
 
-      const lp = edgeLabelPos(from, to);
       const showLabel = !!e.label && active;
 
       return (
         <g key={`${e.fromId}->${e.toId}:${e.label}:${e.optIndex ?? "n"}`}>
-          <path
+          <EdgePath
             d={d}
+            zoom={zoom}
+            showLabel={showLabel}
+            label={e.label}
             className={[
               "wire-path",
               "wire-dashed",
-              executionMode ? "wire-active wire-animate" : active ? "wire-active wire-animate" : ""
+              executionMode
+                ? "wire-active wire-animate"
+                : active
+                  ? "wire-active wire-animate"
+                  : ""
             ].join(" ")}
-            style={{
-              strokeWidth: 2.4 / zoom
-            }}
           />
-          {showLabel ? (
-            <g className="wire-label">
-              <rect x={lp.x - 70} y={lp.y - 12} width="140" height="22" rx="11" />
-              <text x={lp.x} y={lp.y + 4} textAnchor="middle">
-                {e.label}
-              </text>
-            </g>
-          ) : null}
         </g>
       );
     });
@@ -1099,6 +1248,7 @@ export default function ChatbotFlowBuilder() {
 
     const isTextNode = node?.type === "TEXT";
     const isOptionsNode = node?.type === "OPTIONS";
+    const isListNode = node?.type === "LIST";
     const isTemplateNode = node?.type === "TEMPLATE";
 
     const title =
@@ -1112,13 +1262,16 @@ export default function ChatbotFlowBuilder() {
 
     // ✅ base options for OPTIONS / TEMPLATE (backend OR template preview fallback)
     const baseOpts = getParentOptionsBase(node); // returns [] if none
-    const hasOptionRows = (isOptionsNode || isTemplateNode) && baseOpts.length > 0;
+    const hasOptionRows = (isOptionsNode || isListNode || isTemplateNode) && baseOpts.length > 0;
 
     // SHOW PLUS:
     // - TEXT: none
     // - OPTIONS/TEMPLATE: per-option plus if options exist
     // - OPTIONS only: bottom plus when no options (next)
-    const showPerOptionPlus = !isTextNode && (isOptionsNode || isTemplateNode) && hasOptionRows;
+    const showPerOptionPlus =
+      !isTextNode &&
+      (isOptionsNode || isTemplateNode || isListNode) &&
+      hasOptionRows;
     const showBottomPlus = !isTextNode && isOptionsNode && !hasOptionRows;
 
     // bottom plus disabled only if next already set
@@ -1220,7 +1373,7 @@ export default function ChatbotFlowBuilder() {
         </div>
 
         <Tooltip title={title} arrow>
-          <div className="node-title line-clamp-2">{title}</div>
+          <div className="node-title">{title}</div>
         </Tooltip>
 
         {isTemplateNode ? (
@@ -1240,9 +1393,9 @@ export default function ChatbotFlowBuilder() {
         ) : null}
 
         {/* ✅ OPTIONS + TEMPLATE: per-option list with per-option + (ONLY disable if that option linked) */}
-        {showPerOptionPlus ? (
+        {/* {showPerOptionPlus ? (
           <div className="node-optlist">
-            {baseOpts.slice(0, 3).map((o, i) => {
+            {baseOpts.map((o, i) => {
               const disabled = perOptionDisabled(o);
               return (
                 <div key={i} className="node-optrow" data-optindex={i}>
@@ -1266,7 +1419,7 @@ export default function ChatbotFlowBuilder() {
               );
             })}
           </div>
-        ) : null}
+        ) : null} */}
 
         {/* ✅ OPTIONS only: bottom + (NEXT) when no options exist */}
         {showBottomPlus ? (
@@ -1452,6 +1605,60 @@ export default function ChatbotFlowBuilder() {
 
               <div className="nodes-layer" style={{ width: STAGE_W, height: STAGE_H }}>
                 {Array.from(layout.pos.entries()).map(([id, p]) => {
+
+                  // ✅ 1️⃣ OPTION BUBBLE RENDER
+                  if (id.includes("-opt-")) {
+
+                    const parts = id.split("-opt-");
+                    const parentId = parts[0];
+                    const optIndex = Number(parts[1]);
+
+                    const parentNode = byId.get(parentId);
+
+                    if (!parentNode || !Array.isArray(parentNode.options)) return null;
+
+                    const opt = parentNode.options[optIndex];
+
+                    return (
+                      <div
+                        key={id}
+                        className="node-wrap"
+                        style={{ left: p.x, top: p.y }}
+                      >
+                        <div className="option-bubble-wrap">
+                          <Tooltip title={opt?.title || `Option ${optIndex + 1}`} arrow placement="top">
+                            <div className="option-bubble-label">
+                              {opt?.title || `Option ${optIndex + 1}`}
+                            </div>
+                          </Tooltip>
+
+                          {!opt?.nextNodeId && (
+                            <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center" }}>
+                              <button
+                                style={{
+                                  transform: `scale(${1 / zoom})`
+                                }}
+                                className="option-add-btn"
+                                data-plusid={id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openAddModal(parentNode, optIndex);
+                                }}
+                              >
+                                +
+                              </button>
+
+                              <div className="option-hover-label">
+                                Add node
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // ✅ 2️⃣ NORMAL NODE RENDER
                   const n = byId.get(id);
                   if (!n) return null;
 
@@ -1514,7 +1721,6 @@ export default function ChatbotFlowBuilder() {
                           onChange={(e) => setAttachOptionIndex(Number(e.target.value))}
                         >
                           {getParentOptionsBase(attachParent)
-                            .slice(0, 3)
                             .map((o, i) => (
                               <MenuItem key={i} value={i}>
                                 {o?.title || `Option ${i + 1}`}
@@ -1648,21 +1854,58 @@ export default function ChatbotFlowBuilder() {
               fullWidth
             />
 
-            {nodeType === "OPTIONS" ? (
+            {nodeType === "OPTIONS" || nodeType === "LIST" ? (
               <Box
                 sx={{
-                  p: 1.2,
-                  borderRadius: 2,
+                  p: 2,
+                  borderRadius: 3,
                   border: "1px solid rgba(0,0,0,0.08)",
-                  outline: showOptError ? "2px solid rgba(211,47,47,0.45)" : "none",
+                  background: "#fafafa",
                 }}
               >
-                <Typography sx={{ fontWeight: 900, mb: 1 }}>Options (max 3)</Typography>
-                <Stack spacing={1}>
-                  <TextField label="Option 1 title" value={opt1} onChange={(e) => setOpt1(e.target.value)} />
-                  <TextField label="Option 2 title" value={opt2} onChange={(e) => setOpt2(e.target.value)} />
-                  <TextField label="Option 3 title" value={opt3} onChange={(e) => setOpt3(e.target.value)} />
+                <Typography sx={{ fontWeight: 900, mb: 1 }}>
+                  {nodeType === "LIST" ? "List Items (max 10)" : "Buttons (max 3)"}
+                </Typography>
+
+                <Stack spacing={1.2}>
+                  {optionsArr.map((opt, i) => (
+                    <Stack direction="row" spacing={1} key={i}>
+                      <TextField
+                        fullWidth
+                        size="small"
+                        placeholder={`Option ${i + 1}`}
+                        value={opt}
+                        onChange={(e) => {
+                          const copy = [...optionsArr];
+                          copy[i] = e.target.value;
+                          setOptionsArr(copy);
+                        }}
+                      />
+
+                      <IconButton
+                        onClick={() => {
+                          const copy = optionsArr.filter((_, idx) => idx !== i);
+                          setOptionsArr(copy.length ? copy : [""]);
+                        }}
+                      >
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Stack>
+                  ))}
                 </Stack>
+
+                <Button
+                  sx={{ mt: 1.5 }}
+                  size="small"
+                  variant="outlined"
+                  onClick={() => {
+                    if (nodeType === "LIST" && optionsArr.length >= 10) return;
+                    if (nodeType === "OPTIONS" && optionsArr.length >= 3) return;
+                    setOptionsArr([...optionsArr, ""]);
+                  }}
+                >
+                  + Add Option
+                </Button>
               </Box>
             ) : null}
           </Stack>
