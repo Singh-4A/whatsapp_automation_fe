@@ -158,7 +158,7 @@ const nodeVisualHeight = (node) => {
   return 140;
 };
 
-const MIN_ZOOM = 0.2;  // ✅ allow zoom out to 20%
+const MIN_ZOOM = 0.4;  // ✅ allow zoom out to 20%
 const MAX_ZOOM = 2.2;
 
 
