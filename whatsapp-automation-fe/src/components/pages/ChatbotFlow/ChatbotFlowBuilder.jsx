@@ -469,7 +469,7 @@ export default function ChatbotFlowBuilder() {
   // edit mode
   const [isEditMode, setIsEditMode] = useState(false);
   const [editNodeId, setEditNodeId] = useState("");
-  const [optionsArr, setOptionsArr] = useState(Array(10).fill(""));
+  const [optionsArr, setOptionsArr] = useState(Array(3).fill(""));
 
   const [executionMode, setExecutionMode] = useState(false);
 
@@ -613,18 +613,23 @@ export default function ChatbotFlowBuilder() {
     setAttempted(false);
     setIsEditMode(false);
     setEditNodeId("");
+
     setNodeType("TEXT");
     setMessage("");
     setKeywordsStr("");
     setTemplateId("");
     setSelectedTplObj(null);
+
     setOpt1("");
     setOpt2("");
     setOpt3("");
+
+    // 🔥 IMPORTANT FIX
+    setOptionsArr([""]);   // ✅ Always fresh empty option
+
     setAttachMode("NEXT");
     setAttachOptionIndex(0);
   };
-
   const closeModal = () => {
     setOpenModal(false);
     setAttachParent(null);
