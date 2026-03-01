@@ -26,7 +26,7 @@ export const updateChatbotNode = async (nodeId, payload) => {
 };
 
 export const deleteChatbotNode = async (nodeId) => {
-  const { data } = await api.delete(`/chatbot/nodes/${nodeId}`);
+  const { data } = await api.delete(`/chatbot-node/node/${nodeId}`);
   return data?.data || data;
 };
 
