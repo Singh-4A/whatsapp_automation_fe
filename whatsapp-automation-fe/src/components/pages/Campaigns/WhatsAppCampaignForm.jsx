@@ -35,6 +35,7 @@ import {
   createWhatsAppCampaignWithFlow,
   updateChatbotNode,
 } from "../../api/whatsapp.api";
+import { uploadTemplateMediaApi } from "../../api/templates.api";
 
 const safeArr = (v) => (Array.isArray(v) ? v : []);
 
@@ -46,6 +47,8 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
   const [accounts, setAccounts] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [contacts, setContacts] = useState([]);
+  const [mode, setMode] = useState("TEMPLATE");
+  // TEMPLATE | IMAGE
 
   const [selectedBusiness, setSelectedBusiness] = useState(null);
   const [selectedAccount, setSelectedAccount] = useState(null);
@@ -53,6 +56,9 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
   const [selectedContacts, setSelectedContacts] = useState([]);
 
   const [campaignName, setCampaignName] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [caption, setCaption] = useState("");
+  const [imageButtons, setImageButtons] = useState(["", "", ""]);
 
   const [loadingBusinesses, setLoadingBusinesses] = useState(false);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
@@ -73,15 +79,30 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
 
   // ✅ Now template is REQUIRED at create time
   const canCreate = useMemo(() => {
-    return (
-      !!businessId &&
-      !!whatsappAccountId &&
-      !!templateId &&
-      campaignName.trim().length >= 3 &&
-      selectedContactIds.length > 0 &&
-      !creating
-    );
-  }, [businessId, whatsappAccountId, templateId, campaignName, selectedContactIds, creating]);
+    if (!businessId || !whatsappAccountId || campaignName.trim().length < 3 || selectedContactIds.length === 0 || creating) {
+      return false;
+    }
+
+    if (mode === "TEMPLATE") {
+      return !!templateId;
+    }
+
+    if (mode === "IMAGE") {
+      return imageUrl.trim().length > 5 && imageButtons.length > 0;
+    }
+
+    return false;
+  }, [
+    businessId,
+    whatsappAccountId,
+    templateId,
+    campaignName,
+    selectedContactIds,
+    creating,
+    mode,
+    imageUrl,
+    imageButtons
+  ]);
 
   // reset on open
   useEffect(() => {
@@ -173,15 +194,26 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
       setError("");
       setCreating(true);
 
-      // ✅ Preferred: backend accepts templateId in create-with-flow
-      const payload = {
+      let payload = {
         businessId,
         name: campaignName.trim(),
         whatsappAccountId,
         contactIds: selectedContactIds,
         type: "FLOW",
-        templateId, // ✅ add here
       };
+
+      // ================================
+      // ✅ MODE BASED PAYLOAD
+      // ================================
+      if (mode === "TEMPLATE") {
+        payload.templateId = templateId;
+      }
+
+      if (mode === "IMAGE") {
+        payload.imageUrl = imageUrl;
+        payload.caption = caption;
+        payload.buttons = imageButtons.filter(Boolean);
+      }
 
       const res = await createWhatsAppCampaignWithFlow(payload);
       const d = res?.data?.data || res?.data || {};
@@ -198,38 +230,36 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
         throw new Error("Invalid response: campaign/flow/startNode missing");
       }
 
-      // ✅ Fallback safety: if backend didn’t attach template to start node, attach now
-      // (No harm even if already attached)
-      await updateChatbotNode(startNodeId, {
-        type: "TEMPLATE",
-        templateId,
-        message: "",
-      });
+      // ==================================
+      // ✅ ONLY TEMPLATE MODE NEEDS UPDATE
+      // ==================================
+      if (mode === "TEMPLATE") {
+        await updateChatbotNode(startNodeId, {
+          type: "TEMPLATE",
+          templateId,
+          message: "",
+        });
+      }
 
       toast.success("Campaign created ✅ Opening builder...");
 
       if (navOnceRef.current) return;
       navOnceRef.current = true;
 
-      // close modal
       if (typeof onClose === "function") onClose();
 
-      // ✅ Open builder route (choose ONE)
-      // 1) If your builder route is: /whatsapp/campaign-builder/:flowId
       setTimeout(() => {
         navigate(
           `/campaigns/campaign-builder/${flowId}?campaignId=${campaignId}&businessId=${businessId}`
         );
-
       }, 150);
 
-      // 2) If your builder route is: /chatbot/flows/:flowId/builder
-      // setTimeout(() => {
-      //   navigate(`/chatbot/flows/${flowId}/builder?campaignId=${campaignId}`);
-      // }, 150);
-
     } catch (e) {
-      const msg = e?.response?.data?.message || e?.message || "Failed to create campaign";
+      const msg =
+        e?.response?.data?.message ||
+        e?.message ||
+        "Failed to create campaign";
+
       setError(msg);
       toast.error(msg);
       navOnceRef.current = false;
@@ -302,6 +332,31 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
             <Typography sx={{ fontWeight: 900, color: "#101828", mb: 2 }}>
               Campaign Details
             </Typography>
+            <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
+              <Button
+                variant={mode === "TEMPLATE" ? "contained" : "outlined"}
+                onClick={() => setMode("TEMPLATE")}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 700,
+                  borderRadius: 999,
+                }}
+              >
+                Template Mode
+              </Button>
+
+              <Button
+                variant={mode === "IMAGE" ? "contained" : "outlined"}
+                onClick={() => setMode("IMAGE")}
+                sx={{
+                  textTransform: "none",
+                  fontWeight: 700,
+                  borderRadius: 999,
+                }}
+              >
+              option
+              </Button>
+            </Stack>
 
             <Box
               sx={{
@@ -388,7 +443,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
               />
 
               {/* Template */}
-              <Autocomplete
+              {/* <Autocomplete
                 options={templates}
                 value={selectedTemplate}
                 onChange={(_, val) => setSelectedTemplate(val)}
@@ -418,7 +473,97 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
                     }}
                   />
                 )}
-              />
+              /> */}
+
+              {mode === "TEMPLATE" && (
+                <Autocomplete
+                  options={templates}
+                  value={selectedTemplate}
+                  onChange={(_, val) => setSelectedTemplate(val)}
+                  loading={loadingTemplates}
+                  disabled={!businessId}
+                  getOptionLabel={(o) => o?.name || `Template #${o?.id}`}
+                  renderInput={(params) => (
+                    <TextField {...params} label="Select Template (Approved)" />
+                  )}
+                />
+              )}
+
+              {mode === "IMAGE" && (
+                <Box sx={{ gridColumn: "1 / -1" }}>
+                  <Box sx={{ mb: 2 }}>
+                    <Button
+                      variant="outlined"
+                      component="label"
+                      sx={{ borderRadius: 2 }}
+                    >
+                      Upload Image
+                      <input
+                        type="file"
+                        hidden
+                        accept="image/*"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+
+                          try {
+                            setCreating(true);
+
+                            const uploadedUrl = await uploadTemplateMediaApi({
+                              file,
+                              mediaType: "IMAGE",
+                            });
+
+                            setImageUrl(uploadedUrl);
+                            toast.success("Image uploaded ✅");
+                          } catch (err) {
+                            toast.error("Image upload failed");
+                          } finally {
+                            setCreating(false);
+                          }
+                        }}
+                      />
+                    </Button>
+
+                    {imageUrl && (
+                      <Box sx={{ mt: 2 }}>
+                        <img
+                          src={imageUrl}
+                          alt="preview"
+                          style={{
+                            width: "100%",
+                            maxHeight: 250,
+                            objectFit: "cover",
+                            borderRadius: 12,
+                          }}
+                        />
+                      </Box>
+                    )}
+                  </Box>
+                  <TextField
+                    fullWidth
+                    label="Caption"
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    sx={{ mb: 2 }}
+                  />
+
+                  {imageButtons.map((btn, i) => (
+                    <TextField
+                      key={i}
+                      fullWidth
+                      label={`Button ${i + 1}`}
+                      value={btn}
+                      onChange={(e) => {
+                        const copy = [...imageButtons];
+                        copy[i] = e.target.value;
+                        setImageButtons(copy);
+                      }}
+                      sx={{ mb: 1 }}
+                    />
+                  ))}
+                </Box>
+              )}
 
               {/* Contacts (full width) */}
               <Box sx={{ gridColumn: { xs: "1 / -1", md: "1 / -1" } }}>
