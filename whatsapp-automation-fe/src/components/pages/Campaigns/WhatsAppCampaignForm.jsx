@@ -78,32 +78,68 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
   );
 
   // ✅ Now template is REQUIRED at create time
-  const canCreate = useMemo(() => {
-    if (!businessId || !whatsappAccountId || campaignName.trim().length < 3 || selectedContactIds.length === 0 || creating) {
+const canCreate = useMemo(() => {
+  if (
+    !businessId ||
+    !whatsappAccountId ||
+    campaignName.trim().length < 3 ||
+    selectedContactIds.length === 0 ||
+    creating
+  ) {
+    return false;
+  }
+
+  // ================================
+  // TEMPLATE MODE VALIDATION
+  // ================================
+  if (mode === "TEMPLATE") {
+    return !!templateId;
+  }
+
+  // ================================
+  // IMAGE MODE VALIDATION
+  // ================================
+  if (mode === "IMAGE") {
+
+    // 1️⃣ Image must be uploaded
+    if (!imageUrl || !imageUrl.startsWith("http")) {
       return false;
     }
 
-    if (mode === "TEMPLATE") {
-      return !!templateId;
+    // 2️⃣ At least one valid button required
+    const validButtons = imageButtons
+      .map((b) => String(b || "").trim())
+      .filter(Boolean);
+
+    if (validButtons.length === 0) {
+      return false;
     }
 
-    if (mode === "IMAGE") {
-      return imageUrl.trim().length > 5 && imageButtons.length > 0;
+    // 3️⃣ Button title max 20 characters
+    const invalidButton = validButtons.some(
+      (btn) => btn.length > 20
+    );
+
+    if (invalidButton) {
+      return false;
     }
 
-    return false;
-  }, [
-    businessId,
-    whatsappAccountId,
-    templateId,
-    campaignName,
-    selectedContactIds,
-    creating,
-    mode,
-    imageUrl,
-    imageButtons
-  ]);
+    return true;
+  }
 
+  return false;
+
+}, [
+  businessId,
+  whatsappAccountId,
+  templateId,
+  campaignName,
+  selectedContactIds,
+  creating,
+  mode,
+  imageUrl,
+  imageButtons
+]);
   // reset on open
   useEffect(() => {
     if (!open) return;

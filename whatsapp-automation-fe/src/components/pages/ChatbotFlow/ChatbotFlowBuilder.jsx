@@ -52,6 +52,7 @@ import {
 } from "../../api/chatbotFlow.api";
 
 import { getApprovedTemplates } from "../../api/whatsapp.api"; // adjust path if different
+import { uploadTemplateMediaApi } from "../../api/templates.api";
 
 const NODE_TYPES = ["TEXT", "OPTIONS", "LIST", "TEMPLATE", "END"];
 
@@ -457,6 +458,8 @@ export default function ChatbotFlowBuilder() {
   // template cache (hover preview)
   const [tplCache, setTplCache] = useState({});
   const tplLoadingRef = useRef({});
+  const [imageUrl, setImageUrl] = useState("");   // ✅ ADD THIS
+  const [caption, setCaption] = useState("");     // ✅ ADD THIS
 
   // measured heights (avoid overlap)
   const [measuredHeights, setMeasuredHeights] = useState({});
@@ -624,10 +627,12 @@ export default function ChatbotFlowBuilder() {
     setOpt2("");
     setOpt3("");
 
-    // 🔥 IMPORTANT FIX
-    setOptionsArr([""]);   // ✅ Always fresh empty option
+    // // 🔥 IMPORTANT FIX
+    // setOptionsArr([""]);   // ✅ Always fresh empty option
 
     setAttachMode("NEXT");
+    setImageUrl("");   // ✅ ADD
+    setCaption("");
     setAttachOptionIndex(0);
   };
   const closeModal = () => {
@@ -699,6 +704,8 @@ export default function ChatbotFlowBuilder() {
     setMessage(node.message || "");
     setTemplateId(node.templateId || "");
     setKeywordsStr((node.keywords || []).join(", "));
+    setImageUrl(node.imageUrl || "");   // ✅ ADD
+    setCaption(node.caption || "");     // ✅ ADD
 
     const opts = Array.isArray(node.options) ? node.options : [];
     setOpt1(opts?.[0]?.title || "");
@@ -743,77 +750,162 @@ export default function ChatbotFlowBuilder() {
         .map((s) => s.trim())
         .filter(Boolean);
 
+      const isInteractiveNode =
+        nodeType === "OPTIONS" || nodeType === "LIST";
+
+      /* =========================
+         EDIT MODE
+      ========================== */
       if (isEditMode && editNodeId) {
         const payload = {
           type: nodeType,
-          message: nodeType === "TEMPLATE" ? "" : String(message || "").trim(),
+          message:
+            nodeType === "TEMPLATE"
+              ? ""
+              : String(message || "").trim(),
           keywords: kw,
-          templateId: nodeType === "TEMPLATE" ? String(templateId).trim() : null,
-          options:
-            nodeType === "OPTIONS" || nodeType === "LIST"
-              ? buildOptionsPayload()
+          templateId:
+            nodeType === "TEMPLATE"
+              ? String(templateId).trim()
+              : null,
+          options: isInteractiveNode
+            ? buildOptionsPayload()
+            : null,
+
+          // ✅ Optional image
+          imageUrl:
+            isInteractiveNode && imageUrl?.trim()
+              ? imageUrl.trim()
+              : null,
+
+          caption:
+            isInteractiveNode && caption?.trim()
+              ? caption.trim()
               : null,
         };
 
         await updateChatbotNode(editNodeId, payload);
+
         showSnack("success", "Node updated");
         closeModal();
         await fetchNodes();
         return;
       }
 
+      /* =========================
+         CREATE MODE
+      ========================== */
       const parent = attachParent || null;
 
-      // ✅ TEMPLATE/OPTIONS: if attachMode OPTION, base options must exist (backend or preview fallback)
-      const parentBaseOpts = parent ? getParentOptionsBase(parent) : [];
-      const parentHasOptionBase = parentBaseOpts.length > 0;
+      const parentBaseOpts = parent
+        ? getParentOptionsBase(parent)
+        : [];
 
-      // effective attach mode
-      const effectiveAttachMode = parent && parentHasOptionBase ? "OPTION" : attachMode;
+      const parentHasOptionBase =
+        parentBaseOpts.length > 0;
+
+      const effectiveAttachMode =
+        parent && parentHasOptionBase
+          ? "OPTION"
+          : attachMode;
 
       const createPayload = {
         flowId,
         type: nodeType,
-        message: nodeType === "TEMPLATE" ? "" : String(message || "").trim(),
+        message:
+          nodeType === "TEMPLATE"
+            ? ""
+            : String(message || "").trim(),
         keywords: kw,
-        templateId: nodeType === "TEMPLATE" ? String(templateId).trim() : null,
-        options:
-          nodeType === "OPTIONS" || nodeType === "LIST"
-            ? buildOptionsPayload()
+        templateId:
+          nodeType === "TEMPLATE"
+            ? String(templateId).trim()
             : null,
-        linkFromNodeId: parent && effectiveAttachMode === "NEXT" ? parent.id : null,
+        options: isInteractiveNode
+          ? buildOptionsPayload()
+          : null,
+
+        // ✅ Optional image (SAFE)
+        imageUrl:
+          isInteractiveNode && imageUrl?.trim()
+            ? imageUrl.trim()
+            : null,
+
+        caption:
+          isInteractiveNode && caption?.trim()
+            ? caption.trim()
+            : null,
+
+        linkFromNodeId:
+          parent && effectiveAttachMode === "NEXT"
+            ? parent.id
+            : null,
+
         previousNodeId: parent ? parent.id : null,
         isStart: false,
       };
 
       const created = await createChatbotNode(createPayload);
-      if (!created?.id) throw new Error("Create node failed");
 
-      // ✅ link to option (ONLY selected option, others stay enabled)
+      if (!created?.id)
+        throw new Error("Create node failed");
+
+      /* =========================
+         LINK OPTION
+      ========================== */
       if (parent && effectiveAttachMode === "OPTION") {
         const opts =
           parent?.type === "LIST"
             ? (parent.options || []).slice(0, 10)
             : (parent.options || []).slice(0, 3);
-        const idx = Math.max(0, Math.min(attachOptionIndex, Math.max(0, opts.length - 1)));
 
-        const nextOpts = opts.map((o, i) => (i === idx ? { ...o, nextNodeId: created.id } : o));
+        const idx = Math.max(
+          0,
+          Math.min(
+            attachOptionIndex,
+            Math.max(0, opts.length - 1)
+          )
+        );
 
-        await updateChatbotNode(parent.id, { options: nextOpts });
-        await updateChatbotNode(created.id, { previousNodeId: parent.id });
+        const nextOpts = opts.map((o, i) =>
+          i === idx
+            ? { ...o, nextNodeId: created.id }
+            : o
+        );
+
+        await updateChatbotNode(parent.id, {
+          options: nextOpts,
+        });
+
+        await updateChatbotNode(created.id, {
+          previousNodeId: parent.id,
+        });
       }
 
-      // link to next
+      /* =========================
+         LINK NEXT
+      ========================== */
       if (parent && effectiveAttachMode === "NEXT") {
-        await updateChatbotNode(parent.id, { nextNodeId: created.id });
-        await updateChatbotNode(created.id, { previousNodeId: parent.id });
+        await updateChatbotNode(parent.id, {
+          nextNodeId: created.id,
+        });
+
+        await updateChatbotNode(created.id, {
+          previousNodeId: parent.id,
+        });
       }
 
       showSnack("success", "Node created + linked");
+
       closeModal();
       await fetchNodes();
     } catch (e) {
-      showSnack("error", e?.response?.data?.message || e?.message || "Failed");
+      showSnack(
+        "error",
+        e?.response?.data?.message ||
+        e?.message ||
+        "Failed"
+      );
     } finally {
       setCreating(false);
     }
@@ -1851,6 +1943,75 @@ export default function ChatbotFlowBuilder() {
               />
             )}
 
+            {(nodeType === "OPTIONS" || nodeType === "LIST") && (
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: 3,
+                  border: "1px solid rgba(0,0,0,0.08)",
+                  background: "#ffffff",
+                  mt: 1
+                }}
+              >
+                <Typography sx={{ fontWeight: 900, mb: 1 }}>
+                  Optional Image
+                </Typography>
+
+                {/* File Upload */}
+                <Button
+                  variant="outlined"
+                  component="label"
+                  sx={{ mb: 1.5 }}
+                >
+                  Upload Image
+                  <input
+                    type="file"
+                    hidden
+                    accept="image/*"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+
+                      try {
+                        const url = await uploadTemplateMediaApi({
+                          file,
+                          mediaType: "image"
+                        });
+
+                        setImageUrl(url);
+                      } catch (err) {
+                        console.error(err);
+                      }
+                    }}
+                  />
+                </Button>
+
+                {/* Preview */}
+                {imageUrl && (
+                  <Box sx={{ mb: 1 }}>
+                    <img
+                      src={imageUrl}
+                      alt="preview"
+                      style={{
+                        width: "100%",
+                        borderRadius: 8,
+                        maxHeight: 180,
+                        objectFit: "cover"
+                      }}
+                    />
+                  </Box>
+                )}
+
+                <TextField
+                  fullWidth
+                  label="Caption"
+                  multiline
+                  minRows={2}
+                  value={caption || ""}
+                  onChange={(e) => setCaption(e.target.value)}
+                />
+              </Box>
+            )}
             <TextField
               label="Keywords (comma separated)"
               value={keywordsStr}
@@ -1878,11 +2039,19 @@ export default function ChatbotFlowBuilder() {
                       <TextField
                         fullWidth
                         size="small"
-                        placeholder={`Option ${i + 1}`}
+                        placeholder={
+                          nodeType === "LIST"
+                            ? `List Item ${i + 1} (max 24 chars)`
+                            : `Button ${i + 1} (max 20 chars)`
+                        }
                         value={opt}
                         onChange={(e) => {
                           const copy = [...optionsArr];
-                          copy[i] = e.target.value;
+                          const value = e.target.value;
+
+                          const maxLen = nodeType === "LIST" ? 24 : 20;
+                          copy[i] = value.slice(0, maxLen);
+
                           setOptionsArr(copy);
                         }}
                       />
@@ -1906,10 +2075,11 @@ export default function ChatbotFlowBuilder() {
                   onClick={() => {
                     if (nodeType === "LIST" && optionsArr.length >= 10) return;
                     if (nodeType === "OPTIONS" && optionsArr.length >= 3) return;
+
                     setOptionsArr([...optionsArr, ""]);
                   }}
                 >
-                  + Add Option
+                  + Add {nodeType === "LIST" ? "Item" : "Button"}
                 </Button>
               </Box>
             ) : null}
