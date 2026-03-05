@@ -21,12 +21,20 @@ import {
     InputAdornment,
 } from "@mui/material";
 
+import {
+    Select,
+    MenuItem,
+    FormControl,
+    InputLabel
+} from "@mui/material";
+
+
 import AddIcon from "@mui/icons-material/Add";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import SearchIcon from "@mui/icons-material/Search";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
-// import { fetchProducts } from "../../api/productApi";
+import { fetchCategories } from "../../api/categoryApi";
 
 import {
     fetchProducts,
@@ -47,6 +55,9 @@ export default function ProductsPage() {
     const [editing, setEditing] = useState(null);
     const [busy, setBusy] = useState(false);
     const [caption, setCaption] = useState("");
+
+    const [categories, setCategories] = useState([]);
+    const [categoryId, setCategoryId] = useState("");
 
     const [search, setSearch] = useState("");
 
@@ -100,6 +111,28 @@ export default function ProductsPage() {
         loadProducts();
     }, []);
 
+
+    const loadCategories = async () => {
+
+        try {
+
+            const res = await fetchCategories(businessId);
+
+            setCategories(res?.data?.data || []);
+
+        } catch (err) {
+
+            console.error("Failed to load categories");
+
+        }
+
+    };
+
+    useEffect(() => {
+        loadProducts();
+        loadCategories()
+    }, []);
+
     // -----------------------------
     // OPEN CREATE
     // -----------------------------
@@ -132,7 +165,7 @@ export default function ProductsPage() {
         setStock(p.stock);
         setCaption(p.caption || "");
         setImageFile(null);
-
+        setCategoryId(p.categoryId || "");
         setOpen(true);
     };
 
@@ -156,6 +189,7 @@ export default function ProductsPage() {
                 await updateProductApi(editing.id, {
                     name,
                     brand,
+                    categoryId,
                     price: Number(price),
                     stock: Number(stock),
                     caption
@@ -167,6 +201,7 @@ export default function ProductsPage() {
                 await createProductApi({
                     name,
                     brand,
+                    categoryId,
                     price: Number(price),
                     stock: Number(stock),
                     caption,
@@ -314,6 +349,10 @@ export default function ProductsPage() {
                                                 ₹{p.price}
                                             </Typography>
 
+                                            <Typography variant="body2" sx={{ opacity: 0.7 }}>
+                                                Category: {p.category?.name || "N/A"}
+                                            </Typography>
+
                                             <Typography variant="body2">
                                                 Stock: {p.stock}
                                             </Typography>
@@ -392,6 +431,27 @@ export default function ProductsPage() {
                         value={brand}
                         onChange={(e) => setBrand(e.target.value)}
                     />
+
+                    <FormControl fullWidth sx={{ mt: 2 }}>
+                        <InputLabel>Category</InputLabel>
+
+                        <Select
+                            value={categoryId}
+                            label="Category"
+                            onChange={(e) => setCategoryId(e.target.value)}
+                        >
+
+                            {categories.map((c) => (
+
+                                <MenuItem key={c.id} value={c.id}>
+                                    {c.name}
+                                </MenuItem>
+
+                            ))}
+
+                        </Select>
+
+                    </FormControl>
 
                     <TextField
                         label="Product Details"

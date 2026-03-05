@@ -29,8 +29,8 @@ import QuestionAnswerRoundedIcon from "@mui/icons-material/QuestionAnswerRounded
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import SecurityIcon from "@mui/icons-material/Security";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
+import CategoryIcon from "@mui/icons-material/Category";
 
-import { getPermissionByUser } from "../api/auth.api";
 import SidebarSkeleton from "./SidebarSkeleton ";
 
 
@@ -46,6 +46,8 @@ const PERMISSION_MAP = {
   "/Permission-management": "PERMISSION_VIEW",
   "/settings": "SETTINGS_VIEW",
   "/Product-View": "PRODUCT_VIEW",
+  "/Product-View": "PRODUCT_VIEW",
+  "/category-view": "CATEGORY_VIEW" 
 };
 
 const links = [
@@ -92,6 +94,7 @@ const links = [
   },
 
   { to: "/chatbot-inbox", label: "Chat", icon: <QuestionAnswerRoundedIcon /> },
+  { to: "/category-view", label: "Categories", icon: <CategoryIcon /> },
   { to: "/Product-View", label: "Products", icon: <ListAltRoundedIcon /> },
   { to: "/agents", label: "Agents", icon: <SmartToyRoundedIcon /> },
   { to: "/user-management", label: "User Management", icon: <AddRoundedIcon /> },
