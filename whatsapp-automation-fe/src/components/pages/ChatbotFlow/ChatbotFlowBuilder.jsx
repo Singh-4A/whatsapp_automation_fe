@@ -53,8 +53,9 @@ import {
 
 import { getApprovedTemplates } from "../../api/whatsapp.api"; // adjust path if different
 import { uploadTemplateMediaApi } from "../../api/templates.api";
+import {  fetchProducts } from "../../api/productApi";
 
-const NODE_TYPES = ["TEXT", "OPTIONS", "LIST", "TEMPLATE", "END"];
+const NODE_TYPES = ["TEXT", "OPTIONS", "LIST", "TEMPLATE", "PRODUCT", "END"];
 
 /* ---------------- helpers ---------------- */
 const safeArr = (v) => (Array.isArray(v) ? v : []);
@@ -451,6 +452,7 @@ export default function ChatbotFlowBuilder() {
   const [loading, setLoading] = useState(true);
   const [nodes, setNodes] = useState([]);
   const [pageError, setPageError] = useState("");
+  const [product, setProduct] = useState([]);
 
   const [snack, setSnack] = useState({ open: false, type: "success", msg: "" });
   const showSnack = (type, msg) => setSnack({ open: true, type, msg });
@@ -571,11 +573,28 @@ export default function ChatbotFlowBuilder() {
     }
   };
 
+
+  const businessId = localStorage.getItem("inbox:selectedBusinessId") || "";
+
   useEffect(() => {
     if (!flowId) return;
     fetchNodes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowId]);
+
+  useEffect(() => {
+    loadProduct();
+  }, []);
+
+  const loadProduct = async () => {
+    try {
+      const res = await fetchProducts(businessId);
+      console.log(res?.data?.data, "hike")
+      setProduct(res?.data?.data || []);
+    } catch (err) {
+      console.log(err);
+    }
+  };
 
   useEffect(() => {
     if (!nodes?.length) return;
@@ -716,6 +735,22 @@ export default function ChatbotFlowBuilder() {
   };
 
   const buildOptionsPayload = () => {
+    if (nodeType === "PRODUCT") {
+
+      return optionsArr.map((id) => {
+
+        const p = product?.find(x => x.id === id);
+
+        return {
+          title: p?.name || "Product",
+          productId: id,
+          nextNodeId: null
+        };
+
+      });
+
+    }
+
     return optionsArr
       .map((t) => String(t || "").trim())
       .filter(Boolean)
@@ -730,7 +765,7 @@ export default function ChatbotFlowBuilder() {
     const msgOk = nodeType === "TEMPLATE" ? true : String(message || "").trim().length > 0;
     const tplOk = nodeType === "TEMPLATE" ? String(templateId || "").trim().length > 0 : true;
     const optOk =
-      nodeType === "OPTIONS" || nodeType === "LIST"
+      nodeType === "OPTIONS" || nodeType === "LIST" || nodeType === "PRODUCT"
         ? buildOptionsPayload().length > 0
         : true;
     return msgOk && tplOk && optOk;
@@ -1349,11 +1384,13 @@ export default function ChatbotFlowBuilder() {
     const isTemplateNode = node?.type === "TEMPLATE";
 
     const title =
-      isTemplateNode
-        ? preview?.name || "Template"
-        : node?.type === "END"
-          ? node?.message || "End"
-          : node?.message || "—";
+      node?.type === "PRODUCT"
+        ? "Product Catalog"
+        : isTemplateNode
+          ? preview?.name || "Template"
+          : node?.type === "END"
+            ? node?.message || "End"
+            : node?.message || "—";
 
     const body = isTemplateNode ? preview?.body || "—" : "";
 
@@ -2083,6 +2120,71 @@ export default function ChatbotFlowBuilder() {
                 </Button>
               </Box>
             ) : null}
+
+            {nodeType === "PRODUCT" && (
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: 3,
+                  border: "1px solid rgba(0,0,0,0.08)",
+                  background: "#ffffff"
+                }}
+              >
+                <Typography sx={{ fontWeight: 900, mb: 1 }}>
+                  Select Product
+                </Typography>
+
+                <Stack spacing={1}>
+                  {product.map((p) => {
+
+                    const checked = optionsArr.some(o => o === p.id);
+
+                    return (
+                      <Box
+                        key={p.id}
+                        sx={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          border: "1px solid #eee",
+                          borderRadius: 2,
+                          p: 1.5,
+                          cursor: "pointer"
+                        }}
+                        onClick={() => {
+
+                          let updated;
+
+                          if (checked) {
+                            updated = optionsArr.filter(o => o !== p.id);
+                          } else {
+                            updated = [...optionsArr, p.id];
+                          }
+
+                          setOptionsArr(updated);
+                        }}
+                      >
+
+                        <Box>
+                          <Typography fontWeight={700}>
+                            {p.name}
+                          </Typography>
+
+                          <Typography fontSize={13} color="gray">
+                            ₹{p.price}
+                          </Typography>
+                        </Box>
+
+                        <CheckCircleIcon
+                          color={checked ? "success" : "disabled"}
+                        />
+
+                      </Box>
+                    );
+                  })}
+                </Stack>
+              </Box>
+            )}
           </Stack>
         </DialogContent>
 

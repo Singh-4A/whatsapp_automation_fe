@@ -45,6 +45,7 @@ const PERMISSION_MAP = {
   "/user-management": "USER_MANAGEMENT_VIEW",
   "/Permission-management": "PERMISSION_VIEW",
   "/settings": "SETTINGS_VIEW",
+  "/Product-View": "PRODUCT_VIEW",
 };
 
 const links = [
@@ -91,6 +92,7 @@ const links = [
   },
 
   { to: "/chatbot-inbox", label: "Chat", icon: <QuestionAnswerRoundedIcon /> },
+  { to: "/Product-View", label: "Products", icon: <ListAltRoundedIcon /> },
   { to: "/agents", label: "Agents", icon: <SmartToyRoundedIcon /> },
   { to: "/user-management", label: "User Management", icon: <AddRoundedIcon /> },
   { to: "/Permission-management", label: "Permission", icon: <SecurityIcon /> },

@@ -32,6 +32,7 @@ import AgentManagementPage from "../components/Inbox/AgentManagementPage.jsx/Age
 import UsersPage from "../components/UserManagement/UsersPage";
 import PermissionPage from "../components/Permission/PermissionPage";
 import ShopTimingSettings from "../components/bussinessSetting/bussinessSetting";
+import ProductsPage from "../components/pages/CreateProductModal/CreateProductModal";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -103,6 +104,9 @@ export default function AppRoutes() {
         </Route>
         <Route path="/inbox" element={<InboxPage />} />
         <Route path="/chatbot-inbox" element={<InboxPage />} />
+        <Route path="/Product-View" element={<ProductsPage />} />
+
+
         <Route path="/agents" element={<AgentManagementPage />} />
         <Route path="/user-management" element={<UsersPage />} />
         <Route path="/permission-management" element={<PermissionPage />} />
