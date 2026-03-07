@@ -83,7 +83,7 @@ const canCreate = useMemo(() => {
     !businessId ||
     !whatsappAccountId ||
     campaignName.trim().length < 3 ||
-    selectedContactIds.length === 0 ||
+    // selectedContactIds.length === 0 ||
     creating
   ) {
     return false;

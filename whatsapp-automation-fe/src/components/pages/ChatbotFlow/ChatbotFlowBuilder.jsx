@@ -53,7 +53,7 @@ import {
 
 import { getApprovedTemplates } from "../../api/whatsapp.api"; // adjust path if different
 import { uploadTemplateMediaApi } from "../../api/templates.api";
-import {  fetchProducts } from "../../api/productApi";
+import { fetchProducts } from "../../api/productApi";
 
 const NODE_TYPES = ["TEXT", "OPTIONS", "LIST", "TEMPLATE", "PRODUCT", "END"];
 
@@ -454,6 +454,9 @@ export default function ChatbotFlowBuilder() {
   const [pageError, setPageError] = useState("");
   const [product, setProduct] = useState([]);
 
+
+  const [selectedCategory, setSelectedCategory] = useState("");
+
   const [snack, setSnack] = useState({ open: false, type: "success", msg: "" });
   const showSnack = (type, msg) => setSnack({ open: true, type, msg });
 
@@ -698,6 +701,10 @@ export default function ChatbotFlowBuilder() {
       setAttachOptionIndex(typeof optIndex === "number" ? optIndex : 0);
       setOpenModal(true);
       return;
+    }
+    if (parentNode && typeof optIndex === "number") {
+      const opt = parentNode.options?.[optIndex];
+      setSelectedCategory(opt?.title || "");
     }
 
     // OPTIONS: attach to OPTION if options exist else NEXT
@@ -1852,7 +1859,16 @@ export default function ChatbotFlowBuilder() {
                           labelId="attach-opt"
                           value={attachOptionIndex}
                           label="Option"
-                          onChange={(e) => setAttachOptionIndex(Number(e.target.value))}
+                          // onChange={(e) => setAttachOptionIndex(Number(e.target.value))}
+                          onChange={(e) => {
+
+                            const index = Number(e.target.value);
+                            setAttachOptionIndex(index);
+
+                            const opt = getParentOptionsBase(attachParent)[index];
+
+                            setSelectedCategory(opt?.title || "");
+                          }}
                         >
                           {getParentOptionsBase(attachParent)
                             .map((o, i) => (
@@ -2135,53 +2151,73 @@ export default function ChatbotFlowBuilder() {
                 </Typography>
 
                 <Stack spacing={1}>
-                  {product.map((p) => {
 
-                    const checked = optionsArr.some(o => o === p.id);
+                  {!selectedCategory ? (
 
-                    return (
-                      <Box
-                        key={p.id}
-                        sx={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          border: "1px solid #eee",
-                          borderRadius: 2,
-                          p: 1.5,
-                          cursor: "pointer"
-                        }}
-                        onClick={() => {
+                    <Typography
+                      color="text.secondary"
+                      sx={{ textAlign: "center", py: 3 }}
+                    >
+                      Please select category first
+                    </Typography>
 
-                          let updated;
+                  ) : (
 
-                          if (checked) {
-                            updated = optionsArr.filter(o => o !== p.id);
-                          } else {
-                            updated = [...optionsArr, p.id];
-                          }
+                    product
+                      .filter(p => {
+                        if (!selectedCategory) return true;
+                        return p?.category?.name?.toLowerCase() === selectedCategory.toLowerCase();
+                      })
+                      .map((p) => {
 
-                          setOptionsArr(updated);
-                        }}
-                      >
+                        const checked = optionsArr.some(o => o === p.id);
 
-                        <Box>
-                          <Typography fontWeight={700}>
-                            {p.name}
-                          </Typography>
+                        return (
+                          <Box
+                            key={p.id}
+                            sx={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              border: "1px solid #eee",
+                              borderRadius: 2,
+                              p: 1.5,
+                              cursor: "pointer"
+                            }}
+                            onClick={() => {
 
-                          <Typography fontSize={13} color="gray">
-                            ₹{p.price}
-                          </Typography>
-                        </Box>
+                              let updated;
 
-                        <CheckCircleIcon
-                          color={checked ? "success" : "disabled"}
-                        />
+                              if (checked) {
+                                updated = optionsArr.filter(o => o !== p.id);
+                              } else {
+                                updated = [...optionsArr, p.id];
+                              }
 
-                      </Box>
-                    );
-                  })}
+                              setOptionsArr(updated);
+                            }}
+                          >
+
+                            <Box>
+                              <Typography fontWeight={700}>
+                                {p.name}
+                              </Typography>
+
+                              <Typography fontSize={13} color="gray">
+                                ₹{p.price}
+                              </Typography>
+                            </Box>
+
+                            <CheckCircleIcon
+                              color={checked ? "success" : "disabled"}
+                            />
+
+                          </Box>
+                        );
+                      })
+
+                  )}
+
                 </Stack>
               </Box>
             )}

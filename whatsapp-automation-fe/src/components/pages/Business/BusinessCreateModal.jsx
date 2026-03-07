@@ -83,7 +83,8 @@ export default function BusinessCreateModal({ open, onClose, onCreated }) {
       state: "",
       country: "",
       pincode: "",
-      businessType: "ECOMMERCE"
+      upiId: "",
+      businessType: ""
     },
     validationSchema: schema,
     onSubmit: async (values, helpers) => {
@@ -100,6 +101,7 @@ export default function BusinessCreateModal({ open, onClose, onCreated }) {
           state: values.state || null,
           country: values.country || null,
           pincode: values.pincode || null,
+          upiId: values.upiId || null,
           businessType: values.businessType
         };
 
@@ -202,7 +204,14 @@ export default function BusinessCreateModal({ open, onClose, onCreated }) {
             helperText={formik.touched.gstNumber && formik.errors.gstNumber}
             fullWidth
           />
-
+          <TextField
+            label="UPI ID (for payments)"
+            placeholder="e.g. pizzashop@paytm"
+            name="upiId"
+            value={formik.values.upiId}
+            onChange={formik.handleChange}
+            fullWidth
+          />
           <TextField
             label="Address"
             value={formik.values.address}

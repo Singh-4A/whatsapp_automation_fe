@@ -42,6 +42,8 @@ import {
     updateProductApi,
     deleteProductApi,
 } from "../../api/productApi";
+import { uploadTemplateMediaApi } from "../../api/templates.api";
+import convertToJpg from "../../utils/convertToJpg ";
 
 const MAX_IMG_MB = 2;
 
@@ -50,7 +52,8 @@ export default function ProductsPage() {
     const businessId = localStorage.getItem("inbox:selectedBusinessId") || "";
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(false);
-
+    const [avatarPreview_1, setAvatarPreview] = useState(null);
+    const [imageUrl, setImageUrl] = useState("");
     const [open, setOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -192,8 +195,10 @@ export default function ProductsPage() {
                     categoryId,
                     price: Number(price),
                     stock: Number(stock),
-                    caption
+                    caption,
+                    imageUrl
                 });
+
                 showToast("success", "Product updated");
 
             } else {
@@ -205,21 +210,31 @@ export default function ProductsPage() {
                     price: Number(price),
                     stock: Number(stock),
                     caption,
+                    imageUrl,
                     businessId
                 });
 
+                setImageUrl("")
+                setAvatarPreview(null)
+
                 showToast("success", "Product created");
+
             }
 
             setOpen(false);
             loadProducts();
 
         } catch (err) {
+
             console.error(err);
             showToast("error", "Save failed");
+
         } finally {
+
             setBusy(false);
+
         }
+
     };
 
     // -----------------------------
@@ -497,9 +512,8 @@ export default function ProductsPage() {
                             textAlign: "center"
                         }}
                     >
-
                         <Avatar
-                            src={avatarPreview}
+                            src={avatarPreview_1 || imageUrl}
                             sx={{ width: 80, height: 80, mx: "auto", mb: 1 }}
                         />
 
@@ -513,14 +527,37 @@ export default function ProductsPage() {
                                 hidden
                                 type="file"
                                 accept="image/*"
-                                onChange={(e) => setImageFile(e.target.files?.[0])}
+                                onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+
+                                    try {
+
+                                        // preview
+                                        const preview = URL.createObjectURL(file);
+                                        setAvatarPreview(preview);
+
+                                        // convert image to JPG
+                                        const jpgFile = await convertToJpg(file);
+
+                                        // upload converted file
+                                        const url = await uploadTemplateMediaApi({
+                                            file: jpgFile,
+                                            mediaType: "image"
+                                        });
+
+                                        setImageUrl(url);
+
+                                    } catch (err) {
+                                        console.error(err);
+                                    }
+                                }}
                             />
                         </Button>
 
                         <Typography variant="body2" sx={{ mt: 1 }}>
                             JPG/PNG max {MAX_IMG_MB}MB
                         </Typography>
-
                     </Box>
 
                 </DialogContent>
