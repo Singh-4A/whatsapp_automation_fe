@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
 import { useNavigate } from "react-router-dom";
 import {
   Box,
@@ -230,21 +231,10 @@ export default function BusinessList() {
               }}
             />
 
-            <FormControl fullWidth>
-              <InputLabel id="verified-label">All</InputLabel>
-              <Select
-                labelId="verified-label"
-                label="All"
-                value={verifiedFilter}
-                onChange={(e) => setVerifiedFilter(e.target.value)}
-              >
-                {VERIFIED_OPTIONS.map((v) => (
-                  <MenuItem key={v || "ALL"} value={v}>
-                    {v === "" ? "All" : v === "VERIFIED" ? "Verified" : "Not Verified"}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+
+
+
+
 
             <Box
               sx={{
@@ -329,6 +319,41 @@ export default function BusinessList() {
                       </Stack>
 
                       <Stack direction="row" spacing={1} alignItems="center">
+                        <LocationOnOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+
+                        <Typography
+                          sx={{
+                            fontSize: 13,
+                            fontWeight: 800,
+                            color: "#334155",
+                            maxWidth: 240,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {loading ? (
+                            <Skeleton width={180} />
+                          ) : (
+                            b?.address
+                              ? `${b.address}${b.city ? `, ${b.city}` : ""}`
+                              : "—"
+                          )}
+                        </Typography>
+                      </Stack>
+                      {!loading && b?.businessType && (
+                        <Chip
+                          size="small"
+                          label={b.businessType}
+                          sx={{
+                            borderRadius: 999,
+                            fontWeight: 800,
+                            bgcolor: "rgba(59,130,246,0.12)",
+                            color: "#2563eb",
+                          }}
+                        />
+                      )}
+                      <Stack direction="row" spacing={1} alignItems="center">
                         <CheckCircleRoundedIcon
                           sx={{ fontSize: 18, color: b?.verified ? "#2e7d32" : "#94a3b8" }}
                         />
@@ -382,9 +407,11 @@ export default function BusinessList() {
           <Table>
             <TableHead>
               <TableRow>
+
                 <TableCell sx={{ fontWeight: 900 }}>Name</TableCell>
                 <TableCell sx={{ fontWeight: 900 }}>Phone</TableCell>
                 <TableCell sx={{ fontWeight: 900 }}>Email</TableCell>
+                <TableCell sx={{ fontWeight: 900 }}>Address</TableCell>
                 <TableCell sx={{ fontWeight: 900 }}>Verified</TableCell>
                 <TableCell sx={{ fontWeight: 900 }}>Active</TableCell>
                 <TableCell sx={{ fontWeight: 900 }} align="right">
@@ -407,6 +434,17 @@ export default function BusinessList() {
                     </TableCell>
                     <TableCell>
                       {loading ? <Skeleton width={200} /> : (b?.email || "—")}
+
+                    </TableCell>
+
+                    <TableCell>
+                      {loading ? (
+                        <Skeleton width={200} />
+                      ) : (
+                        b?.address
+                          ? `${b.address}${b.city ? `, ${b.city}` : ""}`
+                          : "—"
+                      )}
                     </TableCell>
                     <TableCell>
                       {loading ? (

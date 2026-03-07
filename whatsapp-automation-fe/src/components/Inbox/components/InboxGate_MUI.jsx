@@ -285,7 +285,7 @@ export default function InboxGateMUI({
                       background: "linear-gradient(135deg, #16a34a, #22c55e)",
                     }}
                   >
-                    Create Business
+                    Create Business 
                   </Button>
                   <Button
                     variant="outlined"

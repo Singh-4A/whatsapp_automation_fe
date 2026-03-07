@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import debounce from "lodash.debounce";
 import {
   Dialog,
   DialogTitle,
@@ -11,11 +12,30 @@ import {
   IconButton,
   Divider,
 } from "@mui/material";
+import { MenuItem } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { createBusinessApi } from "../../api/bussines.api";
+const businessTypes = [
+  "RESTAURANT",
+  "SALON",
+  "GYM",
+  "CLINIC",
+  "ECOMMERCE"
+];
 
+
+const searchAddress = async (query) => {
+  if (!query || query.length < 3) return [];
+
+  const res = await fetch(
+    `https://nominatim.openstreetmap.org/search?q=${query}&format=json&addressdetails=1&limit=5`
+  );
+
+  const data = await res.json();
+  return data;
+};
 
 const schema = Yup.object({
   name: Yup.string().trim().min(2, "Min 2 characters").required("Business name required"),
@@ -28,12 +48,42 @@ const schema = Yup.object({
 });
 
 export default function BusinessCreateModal({ open, onClose, onCreated }) {
+
+  const [suggestions, setSuggestions] = useState([]);
+
+
+
+
+
+
+
+  const debouncedSearch = React.useMemo(
+    () =>
+      debounce(async (value) => {
+        const results = await searchAddress(value);
+        setSuggestions(results);
+      }, 800), // 800ms delay
+    []
+  );
+
+
+
+
+
+
+
   const formik = useFormik({
     initialValues: {
       name: "",
       phone: "",
       email: "",
       gstNumber: "",
+      address: "",
+      city: "",
+      state: "",
+      country: "",
+      pincode: "",
+      businessType: "ECOMMERCE"
     },
     validationSchema: schema,
     onSubmit: async (values, helpers) => {
@@ -43,8 +93,14 @@ export default function BusinessCreateModal({ open, onClose, onCreated }) {
         const payload = {
           name: values.name.trim(),
           phone: values.phone.trim(),
-          email: values.email.trim() ? values.email.trim() : null,
-          gstNumber: values.gstNumber.trim() ? values.gstNumber.trim() : null,
+          email: values.email || null,
+          gstNumber: values.gstNumber || null,
+          address: values.address || null,
+          city: values.city || null,
+          state: values.state || null,
+          country: values.country || null,
+          pincode: values.pincode || null,
+          businessType: values.businessType
         };
 
         const res = await createBusinessApi(payload);
@@ -68,6 +124,24 @@ export default function BusinessCreateModal({ open, onClose, onCreated }) {
     formik.resetForm();
     formik.setStatus(null);
     onClose?.();
+  };
+
+  const handleAddressChange = (value) => {
+    formik.setFieldValue("address", value);
+    debouncedSearch(value);
+  };
+
+  const handleSelectAddress = (place) => {
+
+    const addr = place.address;
+
+    formik.setFieldValue("address", place.display_name);
+    formik.setFieldValue("city", addr.city || addr.town || addr.village || "");
+    formik.setFieldValue("state", addr.state || "");
+    formik.setFieldValue("country", addr.country || "");
+    formik.setFieldValue("pincode", addr.postcode || "");
+
+    setSuggestions([]);
   };
 
   return (
@@ -129,6 +203,84 @@ export default function BusinessCreateModal({ open, onClose, onCreated }) {
             fullWidth
           />
 
+          <TextField
+            label="Address"
+            value={formik.values.address}
+            onChange={(e) => handleAddressChange(e.target.value)}
+            name="address"
+            fullWidth
+          />
+
+          {suggestions.length > 0 && (
+            <Stack
+              sx={{
+                border: "1px solid #ddd",
+                borderRadius: 2,
+                maxHeight: 200,
+                overflow: "auto"
+              }}
+            >
+              {suggestions.map((item) => (
+                <Typography
+                  key={item.place_id}
+                  sx={{
+                    p: 1,
+                    cursor: "pointer",
+                    "&:hover": { background: "#f5f5f5" }
+                  }}
+                  onClick={() => handleSelectAddress(item)}
+                >
+                  {item.display_name}
+                </Typography>
+              ))}
+            </Stack>
+          )}
+
+          <TextField
+            label="City"
+            name="city"
+            value={formik.values.city}
+            onChange={formik.handleChange}
+            fullWidth
+          />
+
+          <TextField
+            label="State"
+            name="state"
+            value={formik.values.state}
+            onChange={formik.handleChange}
+            fullWidth
+          />
+
+          <TextField
+            label="Country"
+            name="country"
+            value={formik.values.country}
+            onChange={formik.handleChange}
+            fullWidth
+          />
+
+          <TextField
+            label="Pincode"
+            name="pincode"
+            value={formik.values.pincode}
+            onChange={formik.handleChange}
+            fullWidth
+          />
+          <TextField
+            select
+            label="Business Type"
+            name="businessType"
+            value={formik.values.businessType}
+            onChange={formik.handleChange}
+            fullWidth
+          >
+            {businessTypes.map((type) => (
+              <MenuItem key={type} value={type}>
+                {type}
+              </MenuItem>
+            ))}
+          </TextField>
           {formik.status ? (
             <Typography sx={{ color: "error.main", fontWeight: 700, fontSize: 13 }}>
               {formik.status}
