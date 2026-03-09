@@ -2,6 +2,7 @@
 // Paste this whole file (replace existing)
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { fetchCategories } from "../../api/categoryApi";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import {
   Box,
@@ -55,7 +56,7 @@ import { getApprovedTemplates } from "../../api/whatsapp.api"; // adjust path if
 import { uploadTemplateMediaApi } from "../../api/templates.api";
 import { fetchProducts } from "../../api/productApi";
 
-const NODE_TYPES = ["TEXT", "OPTIONS", "LIST", "TEMPLATE", "PRODUCT", "END"];
+const NODE_TYPES = ["TEXT", "OPTIONS", "LIST", "TEMPLATE", "CATEGORY", "END"];
 
 /* ---------------- helpers ---------------- */
 const safeArr = (v) => (Array.isArray(v) ? v : []);
@@ -454,6 +455,7 @@ export default function ChatbotFlowBuilder() {
   const [pageError, setPageError] = useState("");
   const [product, setProduct] = useState([]);
 
+  const [categories, setCategories] = useState([]);
 
   const [selectedCategory, setSelectedCategory] = useState("");
 
@@ -587,6 +589,7 @@ export default function ChatbotFlowBuilder() {
 
   useEffect(() => {
     loadProduct();
+    loadCategories();
   }, []);
 
   const loadProduct = async () => {
@@ -607,6 +610,16 @@ export default function ChatbotFlowBuilder() {
       }
     });
   }, [nodes, loadTemplatePreview]);
+
+
+  const loadCategories = async () => {
+    try {
+      const res = await fetchCategories(businessId);
+      setCategories(res?.data?.data || []);
+    } catch (err) {
+      console.log(err);
+    }
+  };
 
   /* ============================ Node lock logic ✅ FIXED ============================ */
   // ✅ DO NOT lock whole OPTIONS/TEMPLATE node if only one option linked
@@ -742,10 +755,10 @@ export default function ChatbotFlowBuilder() {
   };
 
   const buildOptionsPayload = () => {
+
     if (nodeType === "PRODUCT") {
 
       return optionsArr.map((id) => {
-
         const p = product?.find(x => x.id === id);
 
         return {
@@ -758,14 +771,25 @@ export default function ChatbotFlowBuilder() {
 
     }
 
+    if (nodeType === "LIST") {
+
+      return categories.slice(0, 10).map(cat => ({
+        title: cat.name,
+        categoryId: cat.id,
+        nextNodeId: null
+      }));
+
+    }
+
     return optionsArr
       .map((t) => String(t || "").trim())
       .filter(Boolean)
-      .slice(0, nodeType === "LIST" ? 10 : 3)
+      .slice(0, 3)
       .map((title) => ({
         title,
-        nextNodeId: null,
+        nextNodeId: null
       }));
+
   };
 
   const isFormValid = useMemo(() => {
@@ -1403,7 +1427,9 @@ export default function ChatbotFlowBuilder() {
 
     // ✅ base options for OPTIONS / TEMPLATE (backend OR template preview fallback)
     const baseOpts = getParentOptionsBase(node); // returns [] if none
-    const hasOptionRows = (isOptionsNode || isListNode || isTemplateNode) && baseOpts.length > 0;
+    const hasOptionRows =
+      (isOptionsNode || isListNode || isTemplateNode || node?.type === "CATEGORY") &&
+      baseOpts.length > 0;
 
     // SHOW PLUS:
     // - TEXT: none
@@ -1411,8 +1437,9 @@ export default function ChatbotFlowBuilder() {
     // - OPTIONS only: bottom plus when no options (next)
     const showPerOptionPlus =
       !isTextNode &&
-      (isOptionsNode || isTemplateNode || isListNode) &&
+      (isOptionsNode || isTemplateNode || isListNode || node?.type === "CATEGORY") &&
       hasOptionRows;
+
     const showBottomPlus = !isTextNode && isOptionsNode && !hasOptionRows;
 
     // bottom plus disabled only if next already set
@@ -1866,8 +1893,7 @@ export default function ChatbotFlowBuilder() {
                             setAttachOptionIndex(index);
 
                             const opt = getParentOptionsBase(attachParent)[index];
-
-                            setSelectedCategory(opt?.title || "");
+                            setSelectedCategory(opt?.categoryId || "");
                           }}
                         >
                           {getParentOptionsBase(attachParent)
@@ -2136,6 +2162,68 @@ export default function ChatbotFlowBuilder() {
                 </Button>
               </Box>
             ) : null}
+            {nodeType === "CATEGORY" && (
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: 3,
+                  border: "1px solid rgba(0,0,0,0.08)",
+                  background: "#ffffff"
+                }}
+              >
+                <Typography sx={{ fontWeight: 900, mb: 1 }}>
+                  Select Category
+                </Typography>
+
+                <Stack spacing={1}>
+
+                  {categories.map((cat) => {
+
+                    const checked = optionsArr.some(o => o === cat.id);
+
+                    return (
+                      <Box
+                        key={cat.id}
+                        sx={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          border: "1px solid #eee",
+                          borderRadius: 2,
+                          p: 1.5,
+                          cursor: "pointer"
+                        }}
+                        onClick={() => {
+
+                          let updated;
+
+                          if (checked) {
+                            updated = optionsArr.filter(o => o !== cat.id);
+                          } else {
+                            updated = [...optionsArr, cat.id];
+                          }
+
+                          setOptionsArr(updated);
+
+                        }}
+                      >
+
+                        <Typography fontWeight={700}>
+                          {cat.name}
+                        </Typography>
+
+                        <CheckCircleIcon
+                          color={checked ? "success" : "disabled"}
+                        />
+
+                      </Box>
+                    );
+                  })}
+
+                </Stack>
+              </Box>
+            )}
+
 
             {nodeType === "PRODUCT" && (
               <Box
@@ -2166,7 +2254,7 @@ export default function ChatbotFlowBuilder() {
                     product
                       .filter(p => {
                         if (!selectedCategory) return true;
-                        return p?.category?.name?.toLowerCase() === selectedCategory.toLowerCase();
+                        return p?.categoryId === selectedCategory;
                       })
                       .map((p) => {
 
