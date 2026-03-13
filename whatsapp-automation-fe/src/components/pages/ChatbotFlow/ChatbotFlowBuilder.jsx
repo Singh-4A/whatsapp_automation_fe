@@ -773,14 +773,16 @@ export default function ChatbotFlowBuilder() {
 
     if (nodeType === "LIST") {
 
-      return categories.slice(0, 10).map(cat => ({
-        title: cat.name,
-        categoryId: cat.id,
-        nextNodeId: null
-      }));
+      return optionsArr
+        .map((t) => String(t || "").trim())
+        .filter(Boolean)
+        .slice(0, 10)
+        .map((title) => ({
+          title,
+          nextNodeId: null
+        }));
 
     }
-
     return optionsArr
       .map((t) => String(t || "").trim())
       .filter(Boolean)
