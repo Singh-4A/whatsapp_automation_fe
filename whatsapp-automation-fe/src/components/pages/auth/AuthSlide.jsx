@@ -104,21 +104,54 @@ export default function AuthSlideMui() {
     e.preventDefault();
     setErr("");
     setLoading(true);
+
     try {
-      const res = await signupApi({ name: upName, email: upEmail, password: upPass });
+      const res = await signupApi({
+        name: upName,
+        email: upEmail,
+        password: upPass,
+      });
+
       const payload = res?.data?.data || res?.data || res;
 
-      // If backend returns token+user, login immediately
-      if (payload?.token || payload?.user) {
+      console.log("SIGNUP PAYLOAD:", payload);
+      console.log("SIGNUP PERMISSIONS:", payload.permissions);
+
+      if (payload?.token && payload?.user) {
+        // Save permissions
+        const permissions = payload.permissions || [];
+
+        localStorage.setItem(
+          "permissions",
+          JSON.stringify(permissions)
+        );
+
+        // Save token and user
         login(payload);
-        nav("/dashboard");
+
+        // Redirect based on first permission
+        if (permissions.length > 0) {
+          const firstPermission = permissions[0];
+
+          const redirectPath =
+            permissionRouteMap[firstPermission] || "/dashboard";
+
+          nav(redirectPath, { replace: true });
+        } else {
+          nav("/no-access", { replace: true });
+        }
+
         return;
       }
 
-      // else just switch back to login
-      setRightActive(false);
+      setErr("Registration successful, but token or user missing.");
+
     } catch (error) {
-      setErr(error?.response?.data?.message || "Signup failed. Try again.");
+      console.error("Signup Error:", error);
+
+      setErr(
+        error?.response?.data?.message || "Signup failed. Try again."
+      );
     } finally {
       setLoading(false);
     }
