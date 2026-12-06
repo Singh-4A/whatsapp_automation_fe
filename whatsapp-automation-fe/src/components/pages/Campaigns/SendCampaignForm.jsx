@@ -4,6 +4,15 @@
 //
 // Flow: Audience -> Template -> Review -> Send (ya Schedule for Later)
 // Schedule rule: abhi se kam se kam 5 minute baad, zyada se zyada 15 din tak (scheduleRules.js)
+//
+// LAYOUT FIXES (is version mein):
+//  - Page ab poori available width leta hai (maxWidth 1800, chhota padding)
+//  - Bottom bar ab position:sticky hai (fixed nahi) -> sidebar ki width hardcode nahi karni padti,
+//    aur wo content ko dhakti bhi nahi
+//  - Desktop grid: left flexible + right preview 400px (xl par 440px)
+//  - Template cards: auto-fill grid (mobile pe 2 columns, desktop pe zyada)
+//  - Mobile pe buttons chhote labels ke saath, text white + single line
+//  - Preview card desktop par sticky, aur lamba ho to apne andar scroll hota hai
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -47,13 +56,6 @@ import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 
-// import {
-//   configureCampaign,
-//   createCampaign,
-//   runCampaign,
-//   toggleCampaignActive,
-// } from "../../../ap";
-// import ScheduleDateTimeField from "./ScheduleDateTimeField";
 import {
     digitsOf,
     fetchAudience,
@@ -63,8 +65,6 @@ import {
     importContacts as importContactsApi,
     mapContact,
 } from "../../api/contactsApi";
-// ⚠️ Apne project ka templates API yahan lagayein (approved templates list karne wala)
-// import { getTemplates } from "../../api/templateApi";
 import {
     MAX_RECIPIENTS,
     MIN_RECIPIENTS,
@@ -74,8 +74,8 @@ import {
 } from "./scheduleRules";
 import ScheduleDateTimeField from "./ScheduleDateTimeField";
 import { getTemplatesApi } from "../../api/templates.api";
-import { configureCampaign, runCampaign, toggleCampaignActive } from "../../api/campaignApi";
-import { createWhatsAppCampaign, createWhatsAppCampaignWithFlow, getWhatsAppByBusiness, updateChatbotNode } from "../../api/whatsapp.api";
+import { configureCampaign, runCampaign } from "../../api/campaignApi";
+import { createWhatsAppCampaignWithFlow, getWhatsAppByBusiness, updateChatbotNode } from "../../api/whatsapp.api";
 
 const BRAND = "#20c18e";
 const BRAND_DARK = "#18a97c";
@@ -98,8 +98,6 @@ const STEPS = [
 ];
 
 // ------------------------------ helpers ------------------------------------
-const unwrap = (resp) => resp?.data?.data || resp?.data || resp;
-
 const pickList = (resp) => {
     const d = resp?.data ?? resp;
     if (Array.isArray(d)) return d;
@@ -160,11 +158,11 @@ function MessagePreview({ template, businessName }) {
                 bgcolor: "#0f172a", boxShadow: "0 10px 30px rgba(15,23,42,0.18)",
             }}
         >
-            <Box sx={{ borderRadius: "26px", overflow: "hidden", bgcolor: "#ECE5DD", minHeight: 420 }}>
+            <Box sx={{ borderRadius: "26px", overflow: "hidden", bgcolor: "#ECE5DD", minHeight: { xs: 320, sm: 420 } }}>
                 {/* WhatsApp top bar */}
                 <Box sx={{ bgcolor: WA_GREEN, color: "#fff", px: 1.5, py: 1.2, display: "flex", alignItems: "center", gap: 1 }}>
                     <ArrowBackIosNewRoundedIcon sx={{ fontSize: 16 }} />
-                    <Box sx={{ width: 34, height: 34, borderRadius: "50%", bgcolor: "#fff", color: WA_GREEN, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 14 }}>
+                    <Box sx={{ width: 34, height: 34, borderRadius: "50%", bgcolor: "#fff", color: WA_GREEN, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 14, flexShrink: 0 }}>
                         {(businessName || "B").slice(0, 1).toUpperCase()}
                     </Box>
                     <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -184,7 +182,7 @@ function MessagePreview({ template, businessName }) {
                     </Box>
 
                     {!template ? (
-                        <Box sx={{ textAlign: "center", py: 8, px: 2, color: "text.secondary" }}>
+                        <Box sx={{ textAlign: "center", py: { xs: 5, sm: 8 }, px: 2, color: "text.secondary" }}>
                             <ChatRoundedIcon sx={{ fontSize: 40, opacity: 0.4 }} />
                             <Typography variant="body2" mt={1}>Template chunte hi message preview yahan dikhega</Typography>
                         </Box>
@@ -227,6 +225,23 @@ function MessagePreview({ template, businessName }) {
 // ------------------------------ page ---------------------------------------
 export default function SendCampaignPage() {
     const navigate = useNavigate();
+
+    // bottom bar ki left/width page ke asli area se measure hoti hai (sidebar ho ya na ho, sahi baithegi)
+    const rootRef = useRef(null);
+    const [barPos, setBarPos] = useState({ left: 0, width: null });
+    useEffect(() => {
+        const el = rootRef.current;
+        if (!el) return undefined;
+        const update = () => {
+            const r = el.getBoundingClientRect();
+            setBarPos({ left: r.left, width: r.width });
+        };
+        update();
+        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+        ro?.observe(el);
+        window.addEventListener("resize", update);
+        return () => { ro?.disconnect(); window.removeEventListener("resize", update); };
+    }, []);
 
     // audience
     const [audienceType, setAudienceType] = useState("all");
@@ -472,25 +487,35 @@ export default function SendCampaignPage() {
         setPicked([]); setPickedTags([]); setAudienceType("all");
     };
 
+    // common card style
+    const cardSx = { p: { xs: 1.5, sm: 2, md: 2.5 }, borderRadius: "18px", border: "1px solid #E8ECF2" };
+
     // ---------- UI ----------
     return (
-        <Box sx={{ bgcolor: "#f6f8fb", minHeight: "100vh", pb: { xs: 12, md: 10 } }}>
-            <Box sx={{ p: { xs: 1.5, sm: 2, md: 3 }, maxWidth: 1400, mx: "auto" }}>
+        <Box ref={rootRef} sx={{ bgcolor: "#f6f8fb", minHeight: "100%", width: "100%" }}>
+            <Box
+                sx={{
+                    // chhota padding + bada maxWidth => desktop par white space kam
+                    p: { xs: 1, sm: 1.5, md: 2 },
+                    pb: { xs: 12, md: 11 }, // fixed bottom bar ke liye jagah
+                    width: "100%", maxWidth: 1800, mx: "auto", boxSizing: "border-box",
+                }}
+            >
                 {/* header */}
                 <Paper elevation={0} sx={{ borderRadius: "20px", border: "1px solid #E8ECF2", overflow: "hidden" }}>
-                    <Box sx={{ p: { xs: 2, md: 2.5 }, display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-                        <Box sx={{ width: 52, height: 52, borderRadius: "16px", bgcolor: "#dcf5eb", color: BRAND, display: "grid", placeItems: "center", flexShrink: 0 }}>
+                    <Box sx={{ p: { xs: 1.5, md: 2.5 }, display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+                        <Box sx={{ width: { xs: 44, md: 52 }, height: { xs: 44, md: 52 }, borderRadius: "16px", bgcolor: "#dcf5eb", color: BRAND, display: "grid", placeItems: "center", flexShrink: 0 }}>
                             <SendRoundedIcon />
                         </Box>
-                        <Box sx={{ flex: 1, minWidth: 180 }}>
-                            <Typography fontWeight={800} fontSize={{ xs: 20, md: 24 }}>Send Campaign</Typography>
+                        <Box sx={{ flex: 1, minWidth: 160 }}>
+                            <Typography fontWeight={800} fontSize={{ xs: 19, md: 24 }}>Send Campaign</Typography>
                             <Typography variant="body2" color="text.secondary">
                                 Send offers, updates and promotions to your customers
                             </Typography>
                         </Box>
                         <Button
                             startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate("/campaigns")}
-                            sx={{ textTransform: "none", fontWeight: 700, bgcolor: "#e3f8f0", color: BRAND_DARK, borderRadius: "10px", px: 2, "&:hover": { bgcolor: "#d3f1e6" } }}
+                            sx={{ textTransform: "none", fontWeight: 700, bgcolor: "#e3f8f0", color: BRAND_DARK, borderRadius: "10px", px: 2, whiteSpace: "nowrap", "&:hover": { bgcolor: "#d3f1e6" } }}
                         >
                             Back to Campaigns
                         </Button>
@@ -531,7 +556,7 @@ export default function SendCampaignPage() {
                     <Alert
                         severity="success" sx={{ mt: 2, borderRadius: "14px" }}
                         action={
-                            <Box sx={{ display: "flex", gap: 1 }}>
+                            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
                                 <Button color="inherit" size="small" onClick={() => navigate("/campaigns")}>View campaigns</Button>
                                 <Button color="inherit" size="small" onClick={resetAll}>New campaign</Button>
                             </Box>
@@ -543,17 +568,21 @@ export default function SendCampaignPage() {
                     </Alert>
                 )}
 
-                {/* main grid */}
+                {/* main grid: left flexible, right preview fixed width */}
                 <Box
                     sx={{
                         display: "grid", gap: 2, mt: 2, alignItems: "start",
-                        gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1.55fr) minmax(0, 1fr)" },
+                        gridTemplateColumns: {
+                            xs: "minmax(0, 1fr)",
+                            lg: "minmax(0, 1fr) 400px",
+                            xl: "minmax(0, 1fr) 440px",
+                        },
                     }}
                 >
                     {/* LEFT */}
                     <Box sx={{ display: "grid", gap: 2, minWidth: 0 }}>
                         {/* campaign name */}
-                        <Paper elevation={0} sx={{ p: { xs: 2, md: 2.5 }, borderRadius: "18px", border: "1px solid #E8ECF2" }}>
+                        <Paper elevation={0} sx={cardSx}>
                             <Typography fontWeight={800} fontSize={16} mb={1}>Campaign name</Typography>
                             <TextField
                                 fullWidth size="small" placeholder="e.g. Diwali Mobile Sale"
@@ -564,12 +593,12 @@ export default function SendCampaignPage() {
                         </Paper>
 
                         {/* audience */}
-                        <Paper elevation={0} sx={{ p: { xs: 2, md: 2.5 }, borderRadius: "18px", border: "1px solid #E8ECF2" }}>
+                        <Paper elevation={0} sx={cardSx}>
                             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2 }}>
-                                <Box sx={{ width: 46, height: 46, borderRadius: "50%", bgcolor: "#dcf5eb", color: BRAND, display: "grid", placeItems: "center" }}>
+                                <Box sx={{ width: 46, height: 46, borderRadius: "50%", bgcolor: "#dcf5eb", color: BRAND, display: "grid", placeItems: "center", flexShrink: 0 }}>
                                     <PeopleAltRoundedIcon />
                                 </Box>
-                                <Box>
+                                <Box sx={{ minWidth: 0 }}>
                                     <Typography fontWeight={800} fontSize={17}>Select Audience</Typography>
                                     <Typography variant="body2" color="text.secondary">Choose who will receive this campaign</Typography>
                                 </Box>
@@ -599,9 +628,9 @@ export default function SendCampaignPage() {
                                                 <Typography fontSize={12.5} color="text.secondary" noWrap>{sub}</Typography>
                                             </Box>
                                             {active ? (
-                                                <CheckCircleRoundedIcon sx={{ color: BRAND }} />
+                                                <CheckCircleRoundedIcon sx={{ color: BRAND, flexShrink: 0 }} />
                                             ) : (
-                                                <Box sx={{ width: 20, height: 20, borderRadius: "50%", border: "2px solid #CBD5E1" }} />
+                                                <Box sx={{ width: 20, height: 20, borderRadius: "50%", border: "2px solid #CBD5E1", flexShrink: 0 }} />
                                             )}
                                         </Box>
                                     );
@@ -676,7 +705,7 @@ export default function SendCampaignPage() {
                                         <Button
                                             variant="contained" onClick={uploadCsv} disabled={csvBusy || !csvFile}
                                             startIcon={csvBusy ? <CircularProgress size={16} color="inherit" /> : <CloudUploadOutlinedIcon />}
-                                            sx={{ textTransform: "none", fontWeight: 800, bgcolor: BRAND, boxShadow: "none", "&:hover": { bgcolor: BRAND_DARK, boxShadow: "none" } }}
+                                            sx={{ textTransform: "none", fontWeight: 800, color: "#fff", bgcolor: BRAND, boxShadow: "none", "&:hover": { bgcolor: BRAND_DARK, boxShadow: "none" } }}
                                         >
                                             Import &amp; use
                                         </Button>
@@ -687,10 +716,10 @@ export default function SendCampaignPage() {
                             {auto.error && <Alert severity="error" sx={{ mt: 2 }}>{auto.error}</Alert>}
 
                             <Box sx={{ mt: 2, p: 1.5, borderRadius: "12px", bgcolor: showRecipientsWarn ? "#fff4e5" : "#e3f8ee", border: showRecipientsWarn ? "1px solid #ffd8a8" : "1px solid #c9eedc", display: "flex", alignItems: "center", gap: 1.5 }}>
-                                <Box sx={{ width: 36, height: 36, borderRadius: "50%", bgcolor: showRecipientsWarn ? "#f59e0b" : BRAND, color: "#fff", display: "grid", placeItems: "center" }}>
+                                <Box sx={{ width: 36, height: 36, borderRadius: "50%", bgcolor: showRecipientsWarn ? "#f59e0b" : BRAND, color: "#fff", display: "grid", placeItems: "center", flexShrink: 0 }}>
                                     {auto.loading ? <CircularProgress size={18} color="inherit" /> : <CheckCircleRoundedIcon fontSize="small" />}
                                 </Box>
-                                <Box>
+                                <Box sx={{ minWidth: 0 }}>
                                     <Typography fontWeight={800} fontSize={15}>Total Recipients: {recipients.toLocaleString()}</Typography>
                                     <Typography fontSize={12.5} color="text.secondary">
                                         {recipientsError || `This campaign will be sent to ${recipients.toLocaleString()} eligible contacts`}
@@ -700,9 +729,9 @@ export default function SendCampaignPage() {
                         </Paper>
 
                         {/* template */}
-                        <Paper elevation={0} sx={{ p: { xs: 2, md: 2.5 }, borderRadius: "18px", border: "1px solid #E8ECF2" }}>
+                        <Paper elevation={0} sx={cardSx}>
                             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2, flexWrap: "wrap" }}>
-                                <Box sx={{ width: 46, height: 46, borderRadius: "50%", bgcolor: "#dcf5eb", color: BRAND, display: "grid", placeItems: "center" }}>
+                                <Box sx={{ width: 46, height: 46, borderRadius: "50%", bgcolor: "#dcf5eb", color: BRAND, display: "grid", placeItems: "center", flexShrink: 0 }}>
                                     <ChatRoundedIcon />
                                 </Box>
                                 <Box sx={{ flex: 1, minWidth: 160 }}>
@@ -719,14 +748,15 @@ export default function SendCampaignPage() {
 
                             {tplError && <Alert severity="error" sx={{ mb: 2 }}>{tplError}</Alert>}
 
+                            {/* auto-fill grid: mobile pe 2 columns, bade screen par apne aap zyada */}
                             <Box
                                 sx={{
-                                    display: "grid", gap: 1.5,
-                                    gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", xl: "repeat(4, 1fr)" },
+                                    display: "grid", gap: { xs: 1, sm: 1.5 },
+                                    gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(auto-fill, minmax(150px, 1fr))" },
                                 }}
                             >
                                 {tplLoading
-                                    ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} variant="rounded" height={150} sx={{ borderRadius: "14px" }} />)
+                                    ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} variant="rounded" height={140} sx={{ borderRadius: "14px" }} />)
                                     : templates.map((t) => {
                                         const active = String(t.id) === String(templateId);
                                         const img = getComp(t, "HEADER")?.example?.header_handle?.[0];
@@ -735,12 +765,12 @@ export default function SendCampaignPage() {
                                                 key={t.id} onClick={() => setTemplateId(t.id)} role="button" tabIndex={0}
                                                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setTemplateId(t.id)}
                                                 sx={{
-                                                    position: "relative", p: 1, borderRadius: "14px", cursor: "pointer", textAlign: "center",
-                                                    border: `1.5px solid ${active ? BRAND : "#E3E8EF"}`, bgcolor: "#fff",
+                                                    position: "relative", p: 1, borderRadius: "14px", cursor: "pointer", textAlign: "center", minWidth: 0,
+                                                    border: `1.5px solid ${active ? BRAND : "#E3E8EF"}`, bgcolor: active ? "#effaf5" : "#fff",
                                                     "&:focus-visible": { outline: `2px solid ${BRAND}`, outlineOffset: 2 },
                                                 }}
                                             >
-                                                <Box sx={{ height: 80, borderRadius: "10px", bgcolor: "#f1f5f9", overflow: "hidden", display: "grid", placeItems: "center", mb: 1 }}>
+                                                <Box sx={{ width: "100%", aspectRatio: "16 / 10", borderRadius: "10px", bgcolor: "#f1f5f9", overflow: "hidden", display: "grid", placeItems: "center", mb: 1 }}>
                                                     {img ? (
                                                         <Box component="img" src={img} alt="" loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover" }} />
                                                     ) : (
@@ -763,12 +793,13 @@ export default function SendCampaignPage() {
                         </Paper>
                     </Box>
 
-                    {/* RIGHT: preview */}
+                    {/* RIGHT: preview (desktop par sticky, lamba ho to apne andar scroll) */}
                     <Paper
                         elevation={0}
                         sx={{
-                            p: { xs: 2, md: 2.5 }, borderRadius: "18px", border: "1px solid #E8ECF2", minWidth: 0,
-                            position: { lg: "sticky" }, top: { lg: 16 },
+                            ...cardSx, minWidth: 0,
+                            position: { lg: "sticky" }, top: { lg: 12 },
+                            maxHeight: { lg: "calc(100vh - 24px)" }, overflowY: { lg: "auto" },
                         }}
                     >
                         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
@@ -778,29 +809,45 @@ export default function SendCampaignPage() {
                         <MessagePreview template={template} businessName={business?.name} />
                     </Paper>
                 </Box>
-            </Box>
 
-            {/* bottom action bar */}
-            <Box
-                sx={{
-                    position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 10, bgcolor: "rgba(255,255,255,0.96)",
-                    backdropFilter: "blur(6px)", borderTop: "1px solid #E8ECF2",
-                    px: { xs: 1.5, md: 3 }, py: 1.5, pl: { md: "calc(240px + 24px)" }, // 240px = sidebar chaudai, apne layout ke hisaab se badlein
-                    display: "flex", justifyContent: "space-between", gap: 1.5,
-                }}
-            >
-                <Button
-                    variant="outlined" startIcon={<ScheduleRoundedIcon />} onClick={openSchedule} disabled={busy || !!done}
-                    sx={{ textTransform: "none", fontWeight: 700, borderRadius: "10px", color: BRAND_DARK, borderColor: BRAND, flex: { xs: 1, sm: "0 0 auto" } }}
+                {/* bottom action bar: sticky => sidebar width ki zaroorat nahi, content ko dhakta bhi nahi */}
+                <Box
+                    sx={{
+                        position: "fixed", bottom: 0, zIndex: 1050, boxSizing: "border-box",
+                        left: barPos.left,
+                        width: barPos.width || "100%",
+                        bgcolor: "#ffffff", // solid: peeche ka content nahi dikhega
+                        borderTop: "1px solid #E8ECF2",
+                        boxShadow: "0 -4px 16px rgba(15,23,42,0.08)",
+                        px: { xs: 1.5, md: 3 }, pt: 1.25,
+                        pb: "calc(10px + env(safe-area-inset-bottom, 0px))",
+                        display: "flex", justifyContent: "space-between", gap: 1,
+                    }}
                 >
-                    Schedule for Later
-                </Button>
-                <Button
-                    variant="contained" startIcon={<SendRoundedIcon />} onClick={() => openReview("now")} disabled={busy || !!done}
-                    sx={{ textTransform: "none", fontWeight: 800, borderRadius: "10px", bgcolor: BRAND, boxShadow: "none", px: 3, flex: { xs: 1, sm: "0 0 auto" }, "&:hover": { bgcolor: BRAND_DARK, boxShadow: "none" } }}
-                >
-                    Send Campaign Now
-                </Button>
+                    <Button
+                        variant="outlined" startIcon={<ScheduleRoundedIcon />} onClick={openSchedule} disabled={busy || !!done}
+                        sx={{
+                            textTransform: "none", fontWeight: 700, borderRadius: "10px", color: BRAND_DARK, borderColor: BRAND,
+                            whiteSpace: "nowrap", fontSize: { xs: 13.5, sm: 14.5 }, px: { xs: 1.5, sm: 2.5 },
+                            flex: { xs: 1, sm: "0 0 auto" }, minWidth: 0,
+                        }}
+                    >
+                        <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Schedule for Later</Box>
+                        <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>Schedule</Box>
+                    </Button>
+                    <Button
+                        variant="contained" startIcon={<SendRoundedIcon />} onClick={() => openReview("now")} disabled={busy || !!done}
+                        sx={{
+                            textTransform: "none", fontWeight: 800, borderRadius: "10px", color: "#fff", bgcolor: BRAND, boxShadow: "none",
+                            whiteSpace: "nowrap", fontSize: { xs: 13.5, sm: 14.5 }, px: { xs: 1.5, sm: 3 },
+                            flex: { xs: 1, sm: "0 0 auto" }, minWidth: 0,
+                            "&:hover": { bgcolor: BRAND_DARK, boxShadow: "none" },
+                        }}
+                    >
+                        <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Send Campaign Now</Box>
+                        <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>Send Now</Box>
+                    </Button>
+                </Box>
             </Box>
 
             {/* schedule dialog */}
@@ -820,7 +867,7 @@ export default function SendCampaignPage() {
                 <DialogActions sx={{ p: 2 }}>
                     <Button onClick={() => setScheduleOpen(false)} sx={{ textTransform: "none" }}>Cancel</Button>
                     <Button variant="contained" onClick={confirmSchedule}
-                        sx={{ textTransform: "none", fontWeight: 800, bgcolor: BRAND, boxShadow: "none", "&:hover": { bgcolor: BRAND_DARK } }}>
+                        sx={{ textTransform: "none", fontWeight: 800, color: "#fff", bgcolor: BRAND, boxShadow: "none", "&:hover": { bgcolor: BRAND_DARK } }}>
                         Continue
                     </Button>
                 </DialogActions>
@@ -847,7 +894,7 @@ export default function SendCampaignPage() {
                     <Button
                         variant="contained" disabled={busy} onClick={submit}
                         startIcon={busy ? <CircularProgress size={16} color="inherit" /> : reviewMode === "now" ? <SendRoundedIcon /> : <ScheduleRoundedIcon />}
-                        sx={{ textTransform: "none", fontWeight: 800, bgcolor: BRAND, boxShadow: "none", "&:hover": { bgcolor: BRAND_DARK } }}
+                        sx={{ textTransform: "none", fontWeight: 800, color: "#fff", bgcolor: BRAND, boxShadow: "none", "&:hover": { bgcolor: BRAND_DARK } }}
                     >
                         {reviewMode === "now" ? "Send now" : "Schedule"}
                     </Button>

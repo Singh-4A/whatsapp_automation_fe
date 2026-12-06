@@ -265,13 +265,13 @@ export default function SidebarMui({ onLogout, onNavigate }) {
   const [collapsed, setCollapsed] = useState(false);
 
   // ✅ Auto collapse for mobile
-  useEffect(() => {
-    if (isMobile) {
-      setCollapsed(true);
-    } else {
-      setCollapsed(false);
-    }
-  }, [isMobile]);
+  // useEffect(() => {
+  //   if (isMobile) {
+  //     setCollapsed(true);
+  //   } else {
+  //     setCollapsed(false);
+  //   }
+  // }, [isMobile]);
 
   // ✅ Fetch user + permission
   useEffect(() => {
@@ -360,7 +360,7 @@ export default function SidebarMui({ onLogout, onNavigate }) {
               borderRadius: "12px",
             }}
           >
-            W
+            <WhatsAppIcon/>
           </Avatar>
 
           {!collapsed && (
