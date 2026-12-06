@@ -52,10 +52,11 @@ import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
 import PowerOffIcon from "@mui/icons-material/PowerOff";
 
-
 import CampaignsSkeleton from "./CampaignsSkeleton";
 import WhatsAppCampaignModal from "./WhatsAppCampaignForm";
 import ViewCampaignDialog from "./ViewCampaignDialog";
+import ScheduleDateTimeField from "./ScheduleDateTimeField";
+import { getScheduleBounds, validateSchedule } from "./scheduleRules";
 
 import {
   configureCampaign,
@@ -63,7 +64,7 @@ import {
   runCampaign,
   deleteCampaign,
   getCampaignById,
-  toggleCampaignActive, // ✅ NEW
+  toggleCampaignActive,
 } from "../../api/campaignApi";
 
 const STATUS_OPTIONS = ["", "DRAFT", "SCHEDULED", "SENT", "FAILED"];
@@ -124,12 +125,13 @@ export default function CampaignsList() {
     return () => clearTimeout(t);
   }, [searchValue]);
 
-  // schedule/config dialog
+  // schedule dialog
   const [openCfg, setOpenCfg] = useState(false);
   const [cfgRow, setCfgRow] = useState(null);
   const [cfgName, setCfgName] = useState("");
-  const [cfgStatus, setCfgStatus] = useState("DRAFT");
   const [cfgScheduledAt, setCfgScheduledAt] = useState("");
+  const [cfgScheduleError, setCfgScheduleError] = useState("");
+  const [cfgBounds, setCfgBounds] = useState(getScheduleBounds());
   const [savingCfg, setSavingCfg] = useState(false);
 
   // running
@@ -140,7 +142,7 @@ export default function CampaignsList() {
   const [delRow, setDelRow] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  // ✅ Activate / Deactivate confirm modal
+  // Activate / Deactivate confirm modal
   const [openToggle, setOpenToggle] = useState(false);
   const [toggleRow, setToggleRow] = useState(null);
   const [toggling, setToggling] = useState(false);
@@ -148,9 +150,7 @@ export default function CampaignsList() {
   const total = meta?.total || 0;
   const totalPages = Math.max(meta?.totalPages || 1, 1);
   const headerRightCount = useMemo(() => `${total} campaigns`, [total]);
-const isMobile = useMediaQuery("(max-width:900px)"); // md se niche = mobile/tablet
-
-
+  const isMobile = useMediaQuery("(max-width:900px)"); // md se niche = mobile/tablet
 
   const fetchData = async ({ p = page, s = status, query = q } = {}) => {
     try {
@@ -169,12 +169,11 @@ const isMobile = useMediaQuery("(max-width:900px)"); // md se niche = mobile/tab
     }
   };
 
-useEffect(() => {
-  if (isMobile && view !== "grid") {
-    setView("grid");
-  }
-}, [isMobile, view]);
-
+  useEffect(() => {
+    if (isMobile && view !== "grid") {
+      setView("grid");
+    }
+  }, [isMobile, view]);
 
   useEffect(() => {
     setPage(1);
@@ -190,8 +189,9 @@ useEffect(() => {
   const openSchedule = (row) => {
     setCfgRow(row);
     setCfgName(row?.name || "");
-    setCfgStatus(row?.status || "DRAFT");
     setCfgScheduledAt(row?.scheduledAt ? toDatetimeLocal(row.scheduledAt) : "");
+    setCfgScheduleError("");
+    setCfgBounds(getScheduleBounds());
     setOpenCfg(true);
   };
 
@@ -213,7 +213,7 @@ useEffect(() => {
     }
   };
 
-  // ✅ Builder
+  // Builder
   const openCampaignBuilder = (row) => {
     const builderId = row?.flowId || row?.flow?.id;
     const campaignId = row?.id;
@@ -230,19 +230,31 @@ useEffect(() => {
 
   const scheduleCampaign = async () => {
     if (!cfgRow?.id) return;
+
+    // Send page jaisi hi validation (min 5 min, max 15 din)
+    const err = validateSchedule(cfgScheduledAt);
+    if (err) {
+      setCfgScheduleError(err);
+      return;
+    }
+
     try {
       setSavingCfg(true);
 
+      // payload bilkul Send page jaisa
       await configureCampaign(cfgRow.id, {
-        name: cfgName,
-        status: cfgStatus,
-        scheduledAt: cfgScheduledAt ? new Date(cfgScheduledAt).toISOString() : null,
+        name: cfgName.trim() || cfgRow.name,
+        status: "SCHEDULED",
+        scheduledAt: new Date(cfgScheduledAt).toISOString(),
       });
 
       setOpenCfg(false);
       await fetchData({ p: page, s: status, query: q });
     } catch (e) {
       console.error(e);
+      setCfgScheduleError(
+        e?.response?.data?.message || e?.message || "Schedule nahi hua"
+      );
     } finally {
       setSavingCfg(false);
     }
@@ -252,7 +264,8 @@ useEffect(() => {
     if (!row?.id) return;
     try {
       setRunningId(row.id);
-      await runCampaign(row.id, { sendToAll: true, contactIds: [] });
+      // campaign ke saved contacts par chalega (backend fallback)
+      await runCampaign(row.id, { sendToAll: false, contactIds: [] });
       await fetchData({ p: page, s: status, query: q });
     } catch (e) {
       console.error(e);
@@ -286,13 +299,13 @@ useEffect(() => {
     }
   };
 
-  // ✅ Open Activate/Deactivate modal
+  // Open Activate/Deactivate modal
   const askToggleActive = (row) => {
     setToggleRow(row);
     setOpenToggle(true);
   };
 
-  // ✅ Confirm Activate/Deactivate
+  // Confirm Activate/Deactivate
   const confirmToggleActive = async () => {
     if (!toggleRow?.id) return;
     try {
@@ -363,22 +376,21 @@ useEffect(() => {
             Create Campaign
           </Button>
 
-       {!isMobile && (
-  <ToggleButtonGroup
-    exclusive
-    value={view}
-    onChange={(_, v) => v && setView(v)}
-    sx={{ "& .MuiToggleButton-root": { borderRadius: 2, px: 1.2 } }}
-  >
-    <ToggleButton value="grid">
-      <GridViewIcon fontSize="small" />
-    </ToggleButton>
-    <ToggleButton value="table">
-      <TableRowsIcon fontSize="small" />
-    </ToggleButton>
-  </ToggleButtonGroup>
-)}
-
+          {!isMobile && (
+            <ToggleButtonGroup
+              exclusive
+              value={view}
+              onChange={(_, v) => v && setView(v)}
+              sx={{ "& .MuiToggleButton-root": { borderRadius: 2, px: 1.2 } }}
+            >
+              <ToggleButton value="grid">
+                <GridViewIcon fontSize="small" />
+              </ToggleButton>
+              <ToggleButton value="table">
+                <TableRowsIcon fontSize="small" />
+              </ToggleButton>
+            </ToggleButtonGroup>
+          )}
         </Stack>
       </Stack>
 
@@ -567,32 +579,31 @@ useEffect(() => {
                     </span>
                   </Tooltip>
 
-                  {/* ✅ ACTIVE/INACTIVE toggle button */}
-                <Tooltip title={c?.isActive ? "Deactivate" : "Activate"}>
-  <span>
-    <IconButton
-      size="small"
-      disabled={loading}
-      onClick={() => askToggleActive(c)}
-      sx={{
-        bgcolor: c?.isActive ? "rgba(46,125,50,0.10)" : "rgba(0,0,0,0.06)",
-        border: c?.isActive
-          ? "1px solid rgba(46,125,50,0.22)"
-          : "1px solid rgba(0,0,0,0.12)",
-        "&:hover": {
-          bgcolor: c?.isActive ? "rgba(46,125,50,0.16)" : "rgba(0,0,0,0.10)",
-        },
-      }}
-    >
-      {c?.isActive ? (
-        <PowerSettingsNewIcon fontSize="small" sx={{ color: "#2e7d32" }} />
-      ) : (
-        <PowerOffIcon fontSize="small" sx={{ color: "rgba(0,0,0,0.55)" }} />
-      )}
-    </IconButton>
-  </span>
-</Tooltip>
-
+                  {/* ACTIVE/INACTIVE toggle button */}
+                  <Tooltip title={c?.isActive ? "Deactivate" : "Activate"}>
+                    <span>
+                      <IconButton
+                        size="small"
+                        disabled={loading}
+                        onClick={() => askToggleActive(c)}
+                        sx={{
+                          bgcolor: c?.isActive ? "rgba(46,125,50,0.10)" : "rgba(0,0,0,0.06)",
+                          border: c?.isActive
+                            ? "1px solid rgba(46,125,50,0.22)"
+                            : "1px solid rgba(0,0,0,0.12)",
+                          "&:hover": {
+                            bgcolor: c?.isActive ? "rgba(46,125,50,0.16)" : "rgba(0,0,0,0.10)",
+                          },
+                        }}
+                      >
+                        {c?.isActive ? (
+                          <PowerSettingsNewIcon fontSize="small" sx={{ color: "#2e7d32" }} />
+                        ) : (
+                          <PowerOffIcon fontSize="small" sx={{ color: "rgba(0,0,0,0.55)" }} />
+                        )}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
 
                   <Tooltip title="Delete">
                     <span>
@@ -726,7 +737,7 @@ useEffect(() => {
                         </span>
                       </Tooltip>
 
-                      {/* ✅ ACTIVE/INACTIVE toggle button */}
+                      {/* ACTIVE/INACTIVE toggle button */}
                       <Tooltip title={c?.isActive ? "Deactivate" : "Activate"}>
                         <span>
                           <IconButton
@@ -769,28 +780,28 @@ useEffect(() => {
       {/* Create Modal */}
       <WhatsAppCampaignModal open={open} onClose={handleClose} />
 
-      {/* Schedule Modal */}
-      <Dialog open={openCfg} onClose={() => setOpenCfg(false)} fullWidth maxWidth="sm">
+      {/* Schedule Modal (Send page jaisa) */}
+      <Dialog open={openCfg} onClose={() => setOpenCfg(false)} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 900 }}>Schedule Campaign</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="Campaign Name" value={cfgName} onChange={(e) => setCfgName(e.target.value)} fullWidth />
-            <FormControl fullWidth>
-              <InputLabel id="cfg-status">Status</InputLabel>
-              <Select labelId="cfg-status" label="Status" value={cfgStatus} onChange={(e) => setCfgStatus(e.target.value)}>
-                {["DRAFT", "SCHEDULED", "SENT", "FAILED"].map((s) => (
-                  <MenuItem key={s} value={s}>{s}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
             <TextField
-              label="Scheduled At"
-              type="datetime-local"
-              value={cfgScheduledAt}
-              onChange={(e) => setCfgScheduledAt(e.target.value)}
-              InputLabelProps={{ shrink: true }}
+              label="Campaign Name"
+              value={cfgName}
+              onChange={(e) => setCfgName(e.target.value)}
               fullWidth
             />
+
+            <ScheduleDateTimeField
+              value={cfgScheduledAt}
+              onChange={(v) => {
+                setCfgScheduledAt(v);
+                setCfgScheduleError("");
+              }}
+              min={cfgBounds.min}
+              error={cfgScheduleError}
+            />
+
             <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
               Business: <b>{cfgRow?.business?.name || "-"}</b> •{" "}
               {cfgRow?.type === "FLOW" ? (
@@ -809,7 +820,7 @@ useEffect(() => {
             disabled={savingCfg}
             sx={{ textTransform: "none", fontWeight: 800, bgcolor: "#20c18e", "&:hover": { bgcolor: "#18a97c" } }}
           >
-            {savingCfg ? "Saving..." : "Save"}
+            {savingCfg ? "Saving..." : "Schedule"}
           </Button>
         </DialogActions>
       </Dialog>
@@ -841,7 +852,7 @@ useEffect(() => {
         </DialogActions>
       </Dialog>
 
-      {/* ✅ Activate/Deactivate Confirm */}
+      {/* Activate/Deactivate Confirm */}
       <Dialog open={openToggle} onClose={() => (!toggling ? setOpenToggle(false) : null)} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 900 }}>
           {toggleRow?.isActive ? "Deactivate Campaign" : "Activate Campaign"}

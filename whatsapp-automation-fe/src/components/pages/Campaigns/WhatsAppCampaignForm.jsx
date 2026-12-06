@@ -16,6 +16,9 @@ import {
   Alert,
   IconButton,
   Divider,
+  Chip,
+  Checkbox,
+  FormControlLabel,
 } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import Autocomplete from "@mui/material/Autocomplete";
@@ -39,7 +42,29 @@ import { uploadTemplateMediaApi } from "../../api/templates.api";
 
 const safeArr = (v) => (Array.isArray(v) ? v : []);
 
-export default function WhatsAppCampaignModal({ open, onClose }) {
+// Contacts page ke AudienceDialog se aane wale audience ka label
+const audienceLabel = (a) => {
+  if (!a) return "";
+  if (a.type === "tags") return "By tags";
+  if (a.type === "select") return "Selected contacts";
+  if (a.type === "recent") return "Recent customers (last 30 days)";
+  return "All contacts";
+};
+
+/**
+ * Props:
+ *  - open, onClose
+ *  - onChangeAudience (optional): "Change" dabane par ye chalta hai (parent audience picker kholta hai)
+ *  - audience (optional): Contacts page se aaya audience
+ *      { type: "all"|"tags"|"select"|"recent", tags: [], contactIds: [], sendToAll: bool, count: number }
+ *      Diya ho to contacts picker ki jagah audience summary dikhta hai.
+ */
+export default function WhatsAppCampaignModal({
+  open,
+  onClose,
+  audience: audienceProp = null,
+  onChangeAudience = null,
+}) {
   const navigate = useNavigate();
   const navOnceRef = useRef(false);
 
@@ -54,6 +79,11 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
   const [selectedAccount, setSelectedAccount] = useState(null);
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [selectedContacts, setSelectedContacts] = useState([]);
+
+  // ✅ audience: Contacts page se aaya (prop) ya manual
+  const [audienceDismissed, setAudienceDismissed] = useState(false); // "Change" dabane par
+  const [sendAllManual, setSendAllManual] = useState(false); // manual mode: "Send to all"
+  const audience = audienceDismissed ? null : audienceProp;
 
   const [campaignName, setCampaignName] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -72,10 +102,17 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
   const whatsappAccountId = selectedAccount ? String(selectedAccount?.id) : "";
   const templateId = selectedTemplate ? String(selectedTemplate?.id) : "";
 
-  const selectedContactIds = useMemo(
-    () => selectedContacts.map((c) => String(c?.id)).filter(Boolean),
-    [selectedContacts]
-  );
+  // ✅ audience ids: prop se (ids array) ya manual selection se
+  const selectedContactIds = useMemo(() => {
+    if (audience) return safeArr(audience.contactIds).map(String).filter(Boolean);
+    return selectedContacts.map((c) => String(c?.id)).filter(Boolean);
+  }, [audience, selectedContacts]);
+
+  // ✅ sendToAll: khaali contactIds ka matlab "sab" tabhi jab flag explicitly true ho
+  const sendToAll = audience ? !!audience.sendToAll : sendAllManual;
+
+  // ✅ audience ready: sab opted-in ya kam se kam 1 contact
+  const audienceReady = sendToAll || selectedContactIds.length > 0;
 
   // ✅ Now template is REQUIRED at create time
   const canCreate = useMemo(() => {
@@ -83,7 +120,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
       !businessId ||
       !whatsappAccountId ||
       campaignName.trim().length < 3 ||
-      // selectedContactIds.length === 0 ||
+      !audienceReady ||
       creating
     ) {
       return false;
@@ -134,7 +171,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
     whatsappAccountId,
     templateId,
     campaignName,
-    selectedContactIds,
+    audienceReady,
     creating,
     mode,
     imageUrl,
@@ -144,6 +181,8 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
   useEffect(() => {
     if (!open) return;
     setError("");
+    setAudienceDismissed(false);
+    setSendAllManual(false);
     navOnceRef.current = false;
   }, [open]);
 
@@ -154,13 +193,18 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
       try {
         setLoadingBusinesses(true);
         const data = await getBusinesses({ page: 1, limit: 50, q: "" });
-        setBusinesses(safeArr(data?.data || data?.items || data?.results || data));
+        const list = safeArr(data?.data || data?.items || data?.results || data);
+        setBusinesses(list);
+
+        // Contacts page se aaye ho aur ek hi business ho to apne aap select
+        if (audienceProp && list.length === 1) setSelectedBusiness(list[0]);
       } catch (e) {
         setError(e?.message || "Failed to load businesses");
       } finally {
         setLoadingBusinesses(false);
       }
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // ✅ business change -> load accounts/templates/contacts + reset
@@ -210,11 +254,14 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
       }
     })();
 
+    // manual picker ke liye (audience prop ho to zaroorat nahi)
     (async () => {
       try {
         setLoadingContacts(true);
-        const data = await getContacts({ businessId, search: "" });
-        setContacts(safeArr(data?.data || data?.items || data?.results || data));
+        const data = await getContacts({ businessId, search: "", limit: 200 });
+        const list = safeArr(data?.data || data?.items || data?.results || data);
+        // opted-out contacts ko message nahi ja sakta, isliye list mein mat dikhao
+        setContacts(list.filter((c) => c?.optedIn !== false));
       } catch (e) {
         setError(e?.message || "Failed to load contacts");
       } finally {
@@ -234,7 +281,9 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
         businessId,
         name: campaignName.trim(),
         whatsappAccountId,
-        contactIds: selectedContactIds,
+        // ✅ audience: sendToAll=true ho to ids khaali, warna chune hue ids
+        contactIds: sendToAll ? [] : selectedContactIds,
+        sendToAll,
         type: "FLOW",
       };
 
@@ -257,6 +306,7 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
       const campaign = d?.campaign || null;
       const flow = d?.flow || null;
       const startNode = d?.startNode || null;
+      const audienceInfo = d?.audience || null;
 
       const campaignId = campaign?.id;
       const flowId = flow?.id;
@@ -277,7 +327,14 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
         });
       }
 
-      toast.success("Campaign created ✅ Opening builder...");
+      toast.success(
+        audienceInfo?.provided
+          ? `Campaign created ✅ ${audienceInfo.count} contacts ka audience. Opening builder...`
+          : "Campaign created ✅ Opening builder..."
+      );
+      if (audienceInfo?.excluded > 0) {
+        toast.info(`${audienceInfo.excluded} contacts skip hue (opted-out ya invalid)`);
+      }
 
       if (navOnceRef.current) return;
       navOnceRef.current = true;
@@ -603,54 +660,122 @@ export default function WhatsAppCampaignModal({ open, onClose }) {
                 </Box>
               )}
 
-              {/* Contacts (full width) */}
+              {/* Audience (full width) */}
               <Box sx={{ gridColumn: { xs: "1 / -1", md: "1 / -1" } }}>
-                <Autocomplete
-                  multiple
-                  options={contacts}
-                  value={selectedContacts}
-                  onChange={(_, val) => setSelectedContacts(val)}
-                  loading={loadingContacts}
-                  disabled={!businessId}
-                  isOptionEqualToValue={(a, b) => String(a?.id) === String(b?.id)}
-                  getOptionLabel={(c) => {
-                    const name =
-                      c?.name ||
-                      [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
-                      "Unknown";
-                    const phone = c?.phone || c?.mobile || "";
-                    return phone ? `${name} (${phone})` : name;
-                  }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Select Contacts"
-                      placeholder="Type to search contacts..."
-                      InputProps={{
-                        ...params.InputProps,
-                        startAdornment: (
-                          <>
-                            <PeopleAltIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
-                            {params.InputProps.startAdornment}
-                          </>
-                        ),
-                        endAdornment: (
-                          <>
-                            {loadingContacts ? <CircularProgress size={18} /> : null}
-                            {params.InputProps.endAdornment}
-                          </>
-                        ),
+                {audience ? (
+                  // ✅ Contacts page se aaya audience
+                  <Box
+                    sx={{
+                      p: 1.6,
+                      borderRadius: 3,
+                      border: "1px solid rgba(37, 211, 102, 0.35)",
+                      bgcolor: "rgba(37, 211, 102, 0.08)",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 1.5,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <PeopleAltIcon sx={{ color: "#1aa85a" }} />
+                    <Box sx={{ flex: 1, minWidth: 200 }}>
+                      <Typography sx={{ fontWeight: 800, fontSize: 14, color: "#101828" }}>
+                        Audience: {audienceLabel(audience)}
+                      </Typography>
+                      <Typography sx={{ fontSize: 12, color: "rgba(16,24,40,0.6)" }}>
+                        {Number(audience.count || 0).toLocaleString()} contacts · sirf opted-in contacts ko message jayega
+                      </Typography>
+                      {audience.type === "tags" && safeArr(audience.tags).length > 0 && (
+                        <Stack direction="row" spacing={0.5} sx={{ mt: 0.8, flexWrap: "wrap", rowGap: 0.5 }}>
+                          {audience.tags.map((t) => (
+                            <Chip key={t} size="small" label={t} />
+                          ))}
+                        </Stack>
+                      )}
+                    </Box>
+                    <Button
+                      size="small"
+                      // onChangeAudience diya ho to audience selection modal ke upar khulta hai
+                      // (form bhara hua rehta hai), warna manual picker par jao
+                      onClick={() =>
+                        typeof onChangeAudience === "function"
+                          ? onChangeAudience()
+                          : setAudienceDismissed(true)
+                      }
+                      sx={{ textTransform: "none", fontWeight: 700 }}
+                    >
+                      Change
+                    </Button>
+                  </Box>
+                ) : (
+                  // ✅ Manual selection
+                  <>
+                    <Autocomplete
+                      multiple
+                      options={contacts}
+                      value={selectedContacts}
+                      onChange={(_, val) => setSelectedContacts(val)}
+                      loading={loadingContacts}
+                      disabled={!businessId || sendAllManual}
+                      isOptionEqualToValue={(a, b) => String(a?.id) === String(b?.id)}
+                      getOptionLabel={(c) => {
+                        const name =
+                          c?.name ||
+                          [c?.firstName, c?.lastName].filter(Boolean).join(" ") ||
+                          "Unknown";
+                        const phone = c?.phone || c?.mobile || "";
+                        return phone ? `${name} (${phone})` : name;
                       }}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          label="Select Contacts"
+                          placeholder={sendAllManual ? "All opted-in contacts" : "Type to search contacts..."}
+                          InputProps={{
+                            ...params.InputProps,
+                            startAdornment: (
+                              <>
+                                <PeopleAltIcon sx={{ mr: 1, color: "rgba(16,24,40,0.55)" }} />
+                                {params.InputProps.startAdornment}
+                              </>
+                            ),
+                            endAdornment: (
+                              <>
+                                {loadingContacts ? <CircularProgress size={18} /> : null}
+                                {params.InputProps.endAdornment}
+                              </>
+                            ),
+                          }}
+                        />
+                      )}
                     />
-                  )}
-                />
+                    <FormControlLabel
+                      sx={{ mt: 0.5 }}
+                      control={
+                        <Checkbox
+                          checked={sendAllManual}
+                          disabled={!businessId}
+                          onChange={(e) => {
+                            setSendAllManual(e.target.checked);
+                            if (e.target.checked) setSelectedContacts([]);
+                          }}
+                        />
+                      }
+                      label="Send to all opted-in contacts"
+                    />
+                  </>
+                )}
               </Box>
             </Box>
 
             <Divider sx={{ my: 2.5 }} />
 
             {/* ✅ ONLY ONE BUTTON */}
-            <Stack direction="row" justifyContent="flex-end">
+            <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+              {!audienceReady && (
+                <Typography sx={{ fontSize: 12, color: "rgba(16,24,40,0.55)" }}>
+                  Contacts select karein ya "Send to all" tick karein
+                </Typography>
+              )}
               <Button
                 variant="contained"
                 startIcon={creating ? <CircularProgress size={18} /> : <AddCircleOutlineIcon />}
