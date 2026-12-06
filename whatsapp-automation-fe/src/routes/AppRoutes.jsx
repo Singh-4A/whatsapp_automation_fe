@@ -1,3 +1,4 @@
+import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 
 import Dashboard from "../components/pages/dashboard/Dashboard";
@@ -34,6 +35,8 @@ import PermissionPage from "../components/Permission/PermissionPage";
 import ShopTimingSettings from "../components/bussinessSetting/bussinessSetting";
 import ProductsPage from "../components/pages/CreateProductModal/CreateProductModal";
 import CategoriesPage from "../components/pages/CategoriesPage/CategoriesPage";
+import ContactsPage from "../components/pages/contect/Contects";
+import SendCampaignForm from "../components/pages/Campaigns/SendCampaignForm";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -43,12 +46,21 @@ function Protected({ children }) {
   return user || token ? children : <Navigate to="/login" replace />;
 }
 
+// TODO: asli Contacts page component banne par isse replace karein
+function Contacts() {
+  return <div>Contacts</div>;
+}
+
 function RootRedirect() {
   const { user, loading } = useAuth();
   const token = localStorage.getItem("token");
   if (loading) return null;
 
-  return user || token ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />;
+  return user || token ? (
+    <Navigate to="/dashboard" replace />
+  ) : (
+    <Navigate to="/login" replace />
+  );
 }
 
 export default function AppRoutes() {
@@ -96,21 +108,20 @@ export default function AppRoutes() {
           <Route path=":id" element={<TemplateView />} />
         </Route>
 
-
         {/* ✅ Campaigns (List + Create) */}
         <Route path="/campaigns">
-
           <Route index element={<CampaignsList />} />
-          <Route path="create" element={<WhatsAppCampaignForm />} />
+          <Route path="create" element={<WhatsAppCampaignForm />} />      // Template-based create
+          <Route path="send" element={<SendCampaignForm />} />            // Simple send form
         </Route>
+
+        {/* ✅ Contacts */}
+        <Route path="/contacts" element={<ContactsPage />} />
+
         <Route path="/inbox" element={<InboxPage />} />
         <Route path="/chatbot-inbox" element={<InboxPage />} />
         <Route path="/category-view" element={<CategoriesPage />} />
-
-        
         <Route path="/Product-View" element={<ProductsPage />} />
-
-
         <Route path="/agents" element={<AgentManagementPage />} />
         <Route path="/user-management" element={<UsersPage />} />
         <Route path="/permission-management" element={<PermissionPage />} />

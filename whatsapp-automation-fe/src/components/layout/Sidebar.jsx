@@ -4,6 +4,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import {
   Box,
+  Collapse,
   Divider,
   List,
   ListItemButton,
@@ -15,7 +16,7 @@ import {
   IconButton,
   useMediaQuery,
 } from "@mui/material";
-
+import ContactsRoundedIcon from "@mui/icons-material/ContactsRounded";
 import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
 import StorefrontRoundedIcon from "@mui/icons-material/StorefrontRounded";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
@@ -30,8 +31,10 @@ import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import SecurityIcon from "@mui/icons-material/Security";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
 import CategoryIcon from "@mui/icons-material/Category";
-
+import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import SidebarSkeleton from "./SidebarSkeleton ";
+
 
 
 const PERMISSION_MAP = {
@@ -40,14 +43,15 @@ const PERMISSION_MAP = {
   "/whatsapp": "WHATSAPP_VIEW",
   "/templates": "TEMPLATE_VIEW",
   "/campaigns": "CAMPAIGN_VIEW",
+  "/contacts": "CONTACT_VIEW",
   "/chatbot-inbox": "CHAT_VIEW",
   "/agents": "AGENT_MANAGEMENT_VIEW",
   "/user-management": "USER_MANAGEMENT_VIEW",
   "/Permission-management": "PERMISSION_VIEW",
   "/settings": "SETTINGS_VIEW",
   "/Product-View": "PRODUCT_VIEW",
-  "/Product-View": "PRODUCT_VIEW",
-  "/category-view": "CATEGORY_VIEW" 
+  "/category-view": "CATEGORY_VIEW",
+  "/campaigns/send": "CAMPAIGN_CREATE_VIEW"
 };
 
 const links = [
@@ -90,6 +94,24 @@ const links = [
         label: "Campaign List",
         icon: <ListAltRoundedIcon fontSize="small" />,
       },
+      {
+        to: "/campaigns/send",
+        label: "Send Campaign",
+        icon: <CampaignRoundedIcon />,
+      },
+    ],
+  },
+
+  {
+    to: "/contacts",
+    label: "Contacts",
+    icon: <ContactsRoundedIcon />,
+    children: [
+      {
+        to: "/contacts",
+        label: "Contact List",
+        icon: <ListAltRoundedIcon fontSize="small" />,
+      },
     ],
   },
 
@@ -101,20 +123,137 @@ const links = [
   { to: "/Permission-management", label: "Permission", icon: <SecurityIcon /> },
 ];
 
-// ✅ Check Permission
+// ✅ Check Permission (parent ya uska koi child allowed ho to dikhao)
 const isAllowedLink = (link, permissionSet) => {
   const perm = PERMISSION_MAP[link.to];
-  if (!perm) return true;
-  if (permissionSet.has(perm)) return true;
 
   if (link.children?.length) {
-    return link.children.some((c) =>
-      permissionSet.has(PERMISSION_MAP[c.to])
+    return (
+      (perm && permissionSet.has(perm)) ||
+      link.children.some((c) => permissionSet.has(PERMISSION_MAP[c.to]))
     );
   }
 
-  return false;
+  if (!perm) return true;
+  return permissionSet.has(perm);
 };
+
+// ✅ Single nav item (simple link ya expandable parent)
+function NavItem({ link, collapsed, onNavigate, pathname }) {
+  const hasChildren = !!link.children?.length;
+  const childActive =
+    hasChildren && link.children.some((c) => pathname.startsWith(c.to));
+  const [open, setOpen] = useState(childActive);
+
+  useEffect(() => {
+    if (childActive) setOpen(true);
+  }, [childActive]);
+
+  const baseSx = {
+    borderRadius: "14px",
+    mb: 0.7,
+    justifyContent: collapsed ? "center" : "flex-start",
+    px: collapsed ? 1 : 1.4,
+    py: 1.1,
+    "&.active": {
+      bgcolor: "rgba(43, 179, 163, 0.12)",
+    },
+    "&.active .MuiListItemIcon-root": {
+      color: "primary.main",
+    },
+    "&.active .MuiListItemText-primary": {
+      fontWeight: 800,
+    },
+  };
+
+  const iconSx = {
+    minWidth: collapsed ? 0 : 40,
+    mr: collapsed ? 0 : 1,
+    justifyContent: "center",
+    color: "#64748b",
+  };
+
+  const textProps = { fontSize: 14, fontWeight: 600, color: "#334155" };
+
+  if (!hasChildren) {
+    return (
+      <ListItemButton
+        component={NavLink}
+        to={link.to}
+        onClick={onNavigate}
+        sx={baseSx}
+      >
+        <ListItemIcon sx={iconSx}>{link.icon}</ListItemIcon>
+        {!collapsed && (
+          <ListItemText primary={link.label} primaryTypographyProps={textProps} />
+        )}
+      </ListItemButton>
+    );
+  }
+
+  return (
+    <>
+      {/* Parent: click = page open (pehle jaisa) + dropdown open */}
+      <ListItemButton
+        component={NavLink}
+        to={link.to}
+        onClick={() => {
+          setOpen(true);
+          onNavigate?.();
+        }}
+        sx={{
+          ...baseSx,
+          bgcolor: childActive ? "rgba(43, 179, 163, 0.08)" : undefined,
+        }}
+      >
+        <ListItemIcon sx={iconSx}>{link.icon}</ListItemIcon>
+        {!collapsed && (
+          <>
+            <ListItemText
+              primary={link.label}
+              primaryTypographyProps={textProps}
+            />
+            {/* Chevron: sirf dropdown toggle, navigate nahi karta */}
+            <Box
+              component="span"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setOpen((o) => !o);
+              }}
+              sx={{ display: "flex", alignItems: "center" }}
+            >
+              {open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+            </Box>
+          </>
+        )}
+      </ListItemButton>
+
+      <Collapse in={open && !collapsed} timeout="auto" unmountOnExit>
+        <List disablePadding>
+          {link.children.map((c) => (
+            <ListItemButton
+              key={c.to}
+              component={NavLink}
+              to={c.to}
+              end
+              onClick={onNavigate}
+              sx={{ ...baseSx, pl: 4.5, py: 0.8 }}
+            >
+              <ListItemIcon sx={{ ...iconSx, minWidth: 32 }}>
+                {c.icon}
+              </ListItemIcon>
+              <ListItemText
+                primary={c.label}
+                primaryTypographyProps={{ ...textProps, fontSize: 13 }}
+              />
+            </ListItemButton>
+          ))}
+        </List>
+      </Collapse>
+    </>
+  );
+}
 
 export default function SidebarMui({ onLogout, onNavigate }) {
   const location = useLocation();
@@ -124,7 +263,6 @@ export default function SidebarMui({ onLogout, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [permissionKeys, setPermissionKeys] = useState([]);
   const [collapsed, setCollapsed] = useState(false);
-
 
   // ✅ Auto collapse for mobile
   useEffect(() => {
@@ -147,9 +285,10 @@ export default function SidebarMui({ onLogout, onNavigate }) {
         }
 
         setUser(storedUser);
-        const permissionArray = JSON.parse(localStorage.getItem("permissions") || "null");
-        setPermissionKeys(permissionArray);
-        console.log("permissionArray")
+        const permissionArray = JSON.parse(
+          localStorage.getItem("permissions") || "null"
+        );
+        setPermissionKeys(permissionArray || []);
       } catch (error) {
         console.error("Permission fetch failed:", error);
         setPermissionKeys([]);
@@ -158,7 +297,6 @@ export default function SidebarMui({ onLogout, onNavigate }) {
       }
     };
     fetchUserAndPermissions();
-
   }, []);
 
   const permissionSet = useMemo(
@@ -166,9 +304,23 @@ export default function SidebarMui({ onLogout, onNavigate }) {
     [permissionKeys]
   );
 
-  const visibleLinks = useMemo(() => {
-    return links.filter((l) => isAllowedLink(l, permissionSet));
-  }, [permissionSet]);
+  // ✅ Allowed links + sirf allowed children
+  const visibleLinks = useMemo(
+    () =>
+      links
+        .filter((l) => isAllowedLink(l, permissionSet))
+        .map((l) =>
+          l.children
+            ? {
+              ...l,
+              children: l.children.filter((c) =>
+                permissionSet.has(PERMISSION_MAP[c.to])
+              ),
+            }
+            : l
+        ),
+    [permissionSet]
+  );
 
   const canSeeSettings = permissionSet.has("SETTINGS_VIEW");
 
@@ -233,50 +385,13 @@ export default function SidebarMui({ onLogout, onNavigate }) {
       {/* NAV */}
       <List sx={{ flex: 1 }}>
         {visibleLinks.map((l) => (
-          <ListItemButton
-            key={l.to}
-            component={NavLink}
-            to={l.to}
-            onClick={onNavigate}
-            sx={{
-              borderRadius: "14px",
-              mb: 0.7,
-              justifyContent: collapsed ? "center" : "flex-start",
-              px: collapsed ? 1 : 1.4,
-              py: 1.1,
-              "&.active": {
-                bgcolor: "rgba(43, 179, 163, 0.12)",
-              },
-              "&.active .MuiListItemIcon-root": {
-                color: "primary.main",
-              },
-              "&.active .MuiListItemText-primary": {
-                fontWeight: 800,
-              },
-            }}
-          >
-            <ListItemIcon
-              sx={{
-                minWidth: collapsed ? 0 : 40,
-                mr: collapsed ? 0 : 1,
-                justifyContent: "center",
-                color: "#64748b",
-              }}
-            >
-              {l.icon}
-            </ListItemIcon>
-
-            {!collapsed && (
-              <ListItemText
-                primary={l.label}
-                primaryTypographyProps={{
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: "#334155",
-                }}
-              />
-            )}
-          </ListItemButton>
+          <NavItem
+            key={l.label}
+            link={l}
+            collapsed={collapsed}
+            onNavigate={onNavigate}
+            pathname={location.pathname}
+          />
         ))}
       </List>
 
