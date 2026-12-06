@@ -66,9 +66,6 @@ import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import CampaignRoundedIcon from "@mui/icons-material/CampaignRounded";
 import LocalOfferRoundedIcon from "@mui/icons-material/LocalOfferRounded";
 
-// ⚠️ apne project mein WhatsAppCampaignModal.jsx jahan rakhi hai wahi path likhein
-
-
 import {
   createContact,
   deleteContact as deleteContactApi,
@@ -84,6 +81,7 @@ import {
   splitPhone,
   updateContact as updateContactApi,
 } from "../../api/contactsApi";
+// ⚠️ apne project mein WhatsAppCampaignModal.jsx jahan rakhi hai wahi path likhein
 import WhatsAppCampaignModal from "../Campaigns/WhatsAppCampaignForm";
 
 const BRAND = "#1DAA61";
@@ -91,7 +89,7 @@ const BRAND_DARK = "#168a4e";
 
 const DEFAULT_TAGS = ["VIP", "Regular", "New", "Customer"]; // sirf suggestions ke liye
 const SOURCE_FILTERS = [
-  { label: "WhatsApp", key: "whatsapp" },
+  // { label: "WhatsApp", key: "whatsapp" },
   { label: "Import CSV", key: "csv" },
   { label: "Order", key: "order" },
   { label: "Manual Add", key: "manual" },
@@ -219,12 +217,12 @@ function StatCard({ icon, value, label, bg, iconBg, iconColor, loading }) {
       <Box
         sx={{
           width: 54, height: 54, borderRadius: "16px", bgcolor: iconBg, color: iconColor,
-          display: "flex", alignItems: "center", justifyContent: "center",
+          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
         }}
       >
         {icon}
       </Box>
-      <Box>
+      <Box sx={{ minWidth: 0 }}>
         {loading ? (
           <Skeleton variant="text" width={70} height={38} />
         ) : (
@@ -331,9 +329,9 @@ export default function ContactsPage() {
   const loadStats = () =>
     fetchStats()
       .then((r) => setStats(r.data))
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setStatsLoaded(true));
-  const loadTags = () => fetchTags().then((r) => setTagList(r.data || [])).catch(() => {});
+  const loadTags = () => fetchTags().then((r) => setTagList(r.data || [])).catch(() => { });
 
   useEffect(() => {
     loadStats();
@@ -453,9 +451,21 @@ export default function ContactsPage() {
 
   // ============================== UI =======================================
   return (
-    <Box sx={{ p: { xs: 2, md: 3 }, bgcolor: "#F6F8FB", minHeight: "100%" }}>
+    <Box
+      sx={{
+        p: { xs: 2, md: 3 },
+        pb: { xs: 10, md: 3 }, // mobile par niche extra jagah taaki pagination cut na ho
+        bgcolor: "#F6F8FB",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        height: { xs: "auto", md: "100%" }, // mobile: natural height, layout ka scroll use hoga
+        minHeight: { xs: "100%", md: 0 },
+        overflow: { xs: "visible", md: "hidden" }, // desktop par page scroll nahi
+      }}
+    >
       {/* PAGE HEADER */}
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2.5, flexWrap: "wrap" }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2.5, flexWrap: "wrap", flexShrink: 0 }}>
         <Box
           sx={{
             width: 52, height: 52, borderRadius: "16px", bgcolor: "#DDF3E7", color: BRAND,
@@ -470,21 +480,21 @@ export default function ContactsPage() {
             Manage your customer list and send campaigns
           </Typography>
         </Box>
-        <Button
+        {/* <Button
           variant="contained"
           startIcon={<AddRoundedIcon />}
           onClick={() => setAudienceOpen(true)}
           sx={{ ...primaryBtnSx, borderRadius: "999px", px: 2.5, py: 1 }}
         >
           Create Campaign
-        </Button>
+        </Button> */}
       </Box>
 
       {/* STATS */}
       <Box
         sx={{
-          display: "grid", gap: 2, mb: 2.5,
-          gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(4, 1fr)" },
+          display: "grid", gap: 2, mb: 2.5, flexShrink: 0,
+          gridTemplateColumns: { xs: "1fr 1fr", lg: "repeat(4, 1fr)" },
         }}
       >
         <StatCard loading={!statsLoaded} icon={<PeopleAltRoundedIcon fontSize="large" />} value={stats.total} label="Total Contacts" bg="#E8F7EE" iconBg="#CBEED9" iconColor={BRAND} />
@@ -496,7 +506,7 @@ export default function ContactsPage() {
       {mode === "consent" && (
         <Alert
           severity="info"
-          sx={{ mb: 2, borderRadius: "12px" }}
+          sx={{ mb: 2, borderRadius: "12px", flexShrink: 0 }}
           action={<Button color="inherit" size="small" onClick={() => { resetFilters(); navigate("/contacts"); }}>Show all</Button>}
         >
           Marketing Consent: abhi wo contacts dikh rahe hain jinhone marketing opt-in nahi kiya.
@@ -504,15 +514,23 @@ export default function ContactsPage() {
       )}
 
       {loadError && (
-        <Alert severity="error" sx={{ mb: 2, borderRadius: "12px" }} action={<Button color="inherit" size="small" onClick={refresh}>Retry</Button>}>
+        <Alert severity="error" sx={{ mb: 2, borderRadius: "12px", flexShrink: 0 }} action={<Button color="inherit" size="small" onClick={refresh}>Retry</Button>}>
           {loadError}
         </Alert>
       )}
 
       {/* TABLE CARD */}
-      <Paper elevation={0} sx={{ borderRadius: "18px", border: "1px solid #E8ECF2", overflow: "hidden" }}>
+      <Paper
+        elevation={0}
+        sx={{
+          borderRadius: "18px", border: "1px solid #E8ECF2", overflow: "hidden",
+          display: "flex", flexDirection: "column",
+          flex: { xs: "none", md: 1 }, // desktop: bachi hui height le lo
+          minHeight: 0,
+        }}
+      >
         {/* toolbar */}
-        <Box sx={{ p: 2, display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center" }}>
+        <Box sx={{ p: 2, display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", flexShrink: 0 }}>
           <TextField
             size="small"
             placeholder="Search by name or phone..."
@@ -586,13 +604,15 @@ export default function ContactsPage() {
           </Button>
         </Box>
 
-        {loading ? <LinearProgress sx={{ "& .MuiLinearProgress-bar": { bgcolor: BRAND }, bgcolor: "#DDF3E7" }} /> : <Box sx={{ height: 4 }} />}
+        {loading
+          ? <LinearProgress sx={{ flexShrink: 0, "& .MuiLinearProgress-bar": { bgcolor: BRAND }, bgcolor: "#DDF3E7" }} />
+          : <Box sx={{ height: 4, flexShrink: 0 }} />}
 
-        {/* table */}
-        <TableContainer>
-          <Table size="medium" sx={{ minWidth: 860 }}>
+        {/* table: sirf yahi scroll hoga (desktop), header sticky */}
+        <TableContainer sx={{ flex: { xs: "none", md: 1 }, minHeight: 0, overflow: "auto" }}>
+          <Table stickyHeader size="medium" sx={{ minWidth: 860 }}>
             <TableHead>
-              <TableRow sx={{ "& th": { fontWeight: 700, color: "#334155", borderBottom: "1px solid #EEF1F6" } }}>
+              <TableRow sx={{ "& th": { fontWeight: 700, color: "#334155", bgcolor: "#fff", borderBottom: "1px solid #EEF1F6" } }}>
                 <TableCell padding="checkbox">
                   <Checkbox checked={allRowsSelected} indeterminate={!allRowsSelected && someRowsSelected} onChange={toggleAllRows} />
                 </TableCell>
@@ -656,9 +676,14 @@ export default function ContactsPage() {
                       />
                     </TableCell>
                     <TableCell>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1, whiteSpace: "nowrap" }}>
-                        {SOURCE_ICONS[c.source]} <span>{c.source}</span>
-                      </Box>
+                      {(() => {
+                        const src = c.source && c.source !== "—" ? c.source : "WhatsApp"; // empty/null => WhatsApp
+                        return (
+                          <Box sx={{ display: "flex", alignItems: "center", gap: 1, whiteSpace: "nowrap" }}>
+                            {SOURCE_ICONS[src] || SOURCE_ICONS.WhatsApp} <span>{src}</span>
+                          </Box>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell sx={{ whiteSpace: "nowrap", color: "#475569" }}>{formatDate(c.addedAt)}</TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
@@ -689,13 +714,18 @@ export default function ContactsPage() {
           </Table>
         </TableContainer>
 
-        {/* footer */}
-        <Box sx={{ p: 2, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+        {/* footer: hamesha niche pinned */}
+        <Box
+          sx={{
+            p: 2, display: "flex", justifyContent: "space-between", alignItems: "center",
+            flexWrap: "wrap", gap: 1, flexShrink: 0, borderTop: "1px solid #EEF1F6", bgcolor: "#fff",
+          }}
+        >
           <Typography variant="body2" fontWeight={600}>
             {firstLoad ? "Loading contacts..." : `Showing ${from} to ${to} of ${total.toLocaleString()} contacts`}
           </Typography>
           <Pagination
-            count={totalPages} page={page} onChange={(_, p) => setPage(p)} shape="rounded"
+            count={totalPages} page={page} onChange={(_, p) => setPage(p)} shape="rounded" size="small"
             sx={{ "& .Mui-selected": { bgcolor: `${BRAND} !important`, color: "#fff" } }}
           />
         </Box>
@@ -968,7 +998,7 @@ function AudienceDialog({ open, onClose, optedInCount, allTags, tableSelected = 
       setPickLoading(true);
       fetchContacts({ page: 1, limit: 20, search: pickQuery.trim(), status: "optin" })
         .then((r) => !cancelled && setPickOptions((r.data || []).map(mapContact)))
-        .catch(() => {})
+        .catch(() => { })
         .finally(() => !cancelled && setPickLoading(false));
     }, 300);
     return () => { cancelled = true; clearTimeout(t); };

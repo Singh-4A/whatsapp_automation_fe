@@ -1,414 +1,592 @@
-import { useEffect, useMemo, useState } from "react";
+// src/components/pages/Dashboard/Dashboard.jsx
+//
+// Data sources:
+//   - getCampaignDashboard  -> total / read / failed / readRate (fallback)
+//   - fetchStats (contacts) -> total contacts, opted-in, new this month
+//   - getAllCampaigns       -> campaigns (sent / delivered / read / failed counts)
+//   - getCampaignById       -> messages (read list + failed list with error)
+//
+// Layout CSS grid se bana hai, isliye cards poori width fill karte hain.
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Box,
-  Grid,
   Card,
-  CardContent,
   Typography,
   Stack,
   IconButton,
   Button,
-  Divider,
   Skeleton,
   Chip,
+  Tooltip,
+  LinearProgress,
+  Alert,
 } from "@mui/material";
 
 import ChatBubbleOutlineRoundedIcon from "@mui/icons-material/ChatBubbleOutlineRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
-import PhoneIphoneRoundedIcon from "@mui/icons-material/PhoneIphoneRounded";
-import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import PeopleAltRoundedIcon from "@mui/icons-material/PeopleAltRounded";
+import ErrorOutlineRoundedIcon from "@mui/icons-material/ErrorOutlineRounded";
+import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
+import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import CampaignRoundedIcon from "@mui/icons-material/CampaignRounded";
-import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
-import BarChartRoundedIcon from "@mui/icons-material/BarChartRounded";
-import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
+import InboxOutlinedIcon from "@mui/icons-material/InboxOutlined";
+
 import { getCampaignDashboard } from "../../api/dashboard.api";
+import { fetchStats } from "../../api/contactsApi";
+import { getAllCampaigns, getCampaignById } from "../../api/campaignApi";
 
+/* ----------------------------- helpers ----------------------------- */
+const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
+const fmtDate = (iso) => {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  } catch {
+    return "—";
+  }
+};
 
-// ✅ small helper (safe number)
-const n = (v) => (v === null || v === undefined ? 0 : Number(v));
+const statusChipSx = (status) => {
+  if (status === "SENT") return { bgcolor: "rgba(46,125,50,0.12)", color: "#2e7d32" };
+  if (status === "FAILED") return { bgcolor: "rgba(211,47,47,0.12)", color: "#d32f2f" };
+  if (status === "SCHEDULED") return { bgcolor: "rgba(2,136,209,0.12)", color: "#0288d1" };
+  return { bgcolor: "rgba(251,140,0,0.12)", color: "#fb8c00" };
+};
 
-function StatCard({ title, value, sub, icon, accent = "#2563eb", loading }) {
+const cardSx = {
+  borderRadius: 3,
+  border: "1px solid #E8ECF2",
+  boxShadow: "0 2px 10px rgba(15,23,42,0.04)",
+  bgcolor: "#fff",
+};
+
+/* ----------------------------- pieces ------------------------------ */
+function StatCard({ title, value, sub, icon, accent, loading }) {
   return (
-    <Card
-      elevation={0}
-      sx={{
-        borderRadius: 2.5,
-        border: "1px solid #E5E7EB",
-      }}
-    >
-      <CardContent sx={{ p: 1.8 }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
-          <Box>
-            <Typography sx={{ color: "#64748b", fontWeight: 700, fontSize: 12 }}>
-              {title}
-            </Typography>
-
-            {loading ? (
-              <Skeleton width={50} height={28} />
-            ) : (
-              <Typography sx={{ fontSize: 22, fontWeight: 800 }}>
-                {value}
-              </Typography>
-            )}
-
-            {sub && (
-              <Typography sx={{ color: "#0f766e", fontSize: 11, fontWeight: 600 }}>
-                {sub}
-              </Typography>
-            )}
-          </Box>
-
-          <Box
-            sx={{
-              width: 34,
-              height: 34,
-              borderRadius: 2,
-              display: "grid",
-              placeItems: "center",
-              bgcolor: `${accent}14`,
-              color: accent,
-            }}
-          >
-            {icon}
-          </Box>
-        </Stack>
-      </CardContent>
+    <Card elevation={0} sx={{ ...cardSx, p: 2.2, display: "flex", alignItems: "center", gap: 2 }}>
+      <Box
+        sx={{
+          width: 52,
+          height: 52,
+          borderRadius: 2.5,
+          display: "grid",
+          placeItems: "center",
+          bgcolor: `${accent}1A`,
+          color: accent,
+          flexShrink: 0,
+          "& svg": { fontSize: 26 },
+        }}
+      >
+        {icon}
+      </Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography sx={{ color: "#64748b", fontWeight: 700, fontSize: 13 }}>{title}</Typography>
+        {loading ? (
+          <Skeleton width={70} height={38} />
+        ) : (
+          <Typography sx={{ fontSize: 28, fontWeight: 800, lineHeight: 1.2, color: "#0f172a" }}>
+            {Number(value).toLocaleString()}
+          </Typography>
+        )}
+        <Typography sx={{ color: accent, fontSize: 12, fontWeight: 700 }} noWrap>
+          {sub}
+        </Typography>
+      </Box>
     </Card>
   );
 }
 
-
-function ActionTile({ title, icon, bg, onClick }) {
+function SectionCard({ title, icon, action, children, sx }) {
   return (
-    <Button
-      onClick={onClick}
-      variant="contained"
-      disableElevation
-      sx={{
-        width: "100%",
-        height: 76,
-        borderRadius: 2.5,
-        textTransform: "none",
-        fontWeight: 700,
-        fontSize: 12,
-        bgcolor: bg,
-        "&:hover": { bgcolor: bg },
-        display: "flex",
-        gap: 0.6,
-        flexDirection: "column",
-      }}
-    >
-      {icon}
-      {title}
-    </Button>
+    <Card elevation={0} sx={{ ...cardSx, display: "flex", flexDirection: "column", ...sx }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ px: 2.5, py: 1.8, borderBottom: "1px solid #F1F4F9" }}
+      >
+        <Stack direction="row" alignItems="center" spacing={1}>
+          {icon}
+          <Typography sx={{ fontWeight: 800, fontSize: 16, color: "#0f172a" }}>{title}</Typography>
+        </Stack>
+        {action}
+      </Stack>
+      <Box sx={{ flex: 1 }}>{children}</Box>
+    </Card>
   );
 }
 
+function EmptyState({ icon, title, sub }) {
+  return (
+    <Box sx={{ textAlign: "center", py: 5, px: 2 }}>
+      <Box sx={{ color: "#CBD5E1", "& svg": { fontSize: 44 } }}>{icon}</Box>
+      <Typography sx={{ fontWeight: 700, color: "#475569", fontSize: 14, mt: 0.5 }}>{title}</Typography>
+      {sub && (
+        <Typography sx={{ color: "#94a3b8", fontWeight: 500, fontSize: 12, mt: 0.3 }}>{sub}</Typography>
+      )}
+    </Box>
+  );
+}
+
+function MiniChip({ label, bg, color }) {
+  return (
+    <Chip
+      size="small"
+      label={label}
+      sx={{ bgcolor: bg, color, fontWeight: 800, height: 22, fontSize: 11.5 }}
+    />
+  );
+}
+
+/* ----------------------------- page -------------------------------- */
 export default function Dashboard() {
-  // ✅ change this tenantId source as per your app:
-  // option-1: from localStorage
+  const navigate = useNavigate();
+
   const tenantId = useMemo(
     () => localStorage.getItem("tenantId") || "48faf83f-152f-406e-ae8c-65bcbdb0954a",
     []
   );
 
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ total: 0, read: 0, failed: 0, readRate: "0.00" });
+  const [msgLoading, setMsgLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let alive = true;
+  const [stats, setStats] = useState({ total: 0, read: 0, failed: 0, readRate: "0.00" });
+  const [contacts, setContacts] = useState({ total: 0, optedIn: 0, newThisMonth: 0 });
+  const [campaigns, setCampaigns] = useState([]);
+  const [failedMsgs, setFailedMsgs] = useState([]);
+  const [readMsgs, setReadMsgs] = useState([]);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-    (async () => {
-      try {
-        setLoading(true);
-        setError("");
-        const res = await getCampaignDashboard(tenantId);
-        if (!alive) return;
+  const load = useCallback(async () => {
+    setLoading(true);
+    setMsgLoading(true);
+    setError("");
 
-        const d = res?.data || {};
-        setStats({
-          total: n(d.total),
-          read: n(d.read),
-          failed: n(d.failed),
-          readRate: String(d.readRate ?? "0.00"),
-        });
-      } catch (e) {
-        if (!alive) return;
-        setError(e?.response?.data?.message || "Failed to load dashboard");
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
+    const [dash, cont, camp] = await Promise.allSettled([
+      getCampaignDashboard(tenantId),
+      fetchStats(),
+      getAllCampaigns({ page: 1, limit: 100, q: "", status: "" }),
+    ]);
 
-    return () => {
-      alive = false;
-    };
+    if (dash.status === "rejected" && camp.status === "rejected") {
+      setError(dash.reason?.response?.data?.message || "Failed to load dashboard");
+    }
+
+    if (cont.status === "fulfilled") {
+      const c = cont.value?.data || {};
+      setContacts({ total: n(c.total), optedIn: n(c.optedIn), newThisMonth: n(c.newThisMonth) });
+    }
+
+    let all = [];
+    if (camp.status === "fulfilled") {
+      all = Array.isArray(camp.value?.data) ? camp.value.data : [];
+    }
+    const list = all.slice(0, 5);
+    setCampaigns(list);
+
+    // Totals campaigns ke counts se (same data jo View Campaign mein dikhta hai).
+    // Dashboard API (tenantId wali) se jo bada number mile wahi lete hain.
+    const sum = all.reduce(
+      (a, c) => {
+        const sent = n(c?.sentCount);
+        const del = n(c?.deliveredCount);
+        const rd = n(c?.readCount);
+        a.total += Math.max(sent, del, rd); // read hua matlab bheja ja chuka hai
+        a.read += rd;
+        a.failed += n(c?.failedCount);
+        return a;
+      },
+      { total: 0, read: 0, failed: 0 }
+    );
+    const d = dash.status === "fulfilled" ? dash.value?.data || {} : {};
+    const total = Math.max(sum.total, n(d.total));
+    const readCnt = Math.max(sum.read, n(d.read));
+    const failedCnt = Math.max(sum.failed, n(d.failed));
+    setStats({
+      total,
+      read: readCnt,
+      failed: failedCnt,
+      readRate: total ? Math.min((readCnt / total) * 100, 100).toFixed(2) : "0.00",
+    });
+    setLoading(false);
+
+    // read + failed messages campaign details se (same data jo ViewCampaignDialog dikhata hai)
+    const withActivity = list
+      .filter((c) => n(c?.sentCount) + n(c?.readCount) + n(c?.failedCount) > 0)
+      .slice(0, 4);
+
+    const details = await Promise.allSettled(withActivity.map((c) => getCampaignById(c.id)));
+
+    const failed = [];
+    const read = [];
+    details.forEach((r, i) => {
+      if (r.status !== "fulfilled") return;
+      const resp = r.value;
+      const campaign = resp?.data?.data || resp?.data || resp;
+      const msgs = Array.isArray(campaign?.messages) ? campaign.messages : [];
+      msgs.forEach((m) => {
+        const st = String(m?.status || "").toUpperCase();
+        const row = { ...m, campaignName: withActivity[i]?.name || campaign?.name || "—" };
+        if (m?.error || st === "FAILED") failed.push(row);
+        else if (st === "READ") read.push(row);
+      });
+    });
+
+    const byNewest = (a, b) => new Date(b?.createdAt || 0) - new Date(a?.createdAt || 0);
+    // failed messages list mein error mile hain to Failed count unse kam nahi hona chahiye
+    setStats((s) => ({ ...s, failed: Math.max(s.failed, failed.length) }));
+    setFailedMsgs(failed.sort(byNewest).slice(0, 6));
+    setReadMsgs(read.sort(byNewest).slice(0, 6));
+    setMsgLoading(false);
   }, [tenantId]);
 
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+
+  const readPct = Math.min(Math.max(parseFloat(stats.readRate) || 0, 0), 100);
+
   return (
-    <Box>
-      {/* Header row (like screenshot) */}
+    // p = sidebar aur content ke beech spacing
+    <Box sx={{ width: "100%", boxSizing: "border-box", p: { xs: 2, sm: 3, md: 4 } }}>
+      {/* Header */}
       <Stack
-        direction={{ xs: "column", md: "row" }}
-        alignItems={{ xs: "flex-start", md: "center" }}
+        direction="row"
+        alignItems="center"
         justifyContent="space-between"
         gap={2}
         sx={{ mb: 2.5 }}
       >
         <Box>
           <Stack direction="row" alignItems="center" gap={1}>
-            <Typography sx={{ fontSize: 22, fontWeight: 900 }}>
-              Dashboard
-            </Typography>
-            <Chip label="v2.0.0" size="small" sx={{ fontWeight: 800 }} />
+            <Typography sx={{ fontSize: 24, fontWeight: 800, color: "#0f172a" }}>Dashboard</Typography>
+            <Chip label="v2.0.0" size="small" sx={{ fontWeight: 700, bgcolor: "#E0ECFF", color: "#2563eb" }} />
           </Stack>
-          <Typography sx={{ color: "#64748b", fontWeight: 600, mt: 0.5 }}>
+          <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: 14 }}>
             Overview of your WhatsApp automation activities
           </Typography>
         </Box>
 
-        <Stack direction="row" gap={1} alignItems="center">
+        <Tooltip title="Refresh">
           <IconButton
-            sx={{
-              border: "1px solid #E5E7EB",
-              borderRadius: 2,
-              bgcolor: "#fff",
-            }}
+            onClick={() => setRefreshKey((k) => k + 1)}
+            sx={{ border: "1px solid #E5E7EB", borderRadius: 2.5, bgcolor: "#fff" }}
           >
-            <AutoAwesomeRoundedIcon />
+            <RefreshRoundedIcon />
           </IconButton>
-
-          <Button
-            variant="contained"
-            disableElevation
-            sx={{
-              borderRadius: 2.5,
-              textTransform: "none",
-              fontWeight: 900,
-            }}
-          >
-            Upgrade
-          </Button>
-        </Stack>
+        </Tooltip>
       </Stack>
 
       {/* Banner */}
       <Card
         elevation={0}
         sx={{
-          borderRadius: 4,
-          overflow: "hidden",
-          border: "1px solid #E5E7EB",
+          borderRadius: 3.5,
           mb: 2.5,
-          background:
-            "linear-gradient(90deg, rgba(37,99,235,0.9), rgba(147,51,234,0.75))",
+          background: "linear-gradient(90deg, #6B7FE8 0%, #7B50B8 100%)",
+          color: "#fff",
+          px: { xs: 2.5, md: 3.5 },
+          py: { xs: 2.2, md: 2.6 },
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 3,
         }}
       >
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography sx={{ fontSize: { xs: 22, md: 26 }, fontWeight: 800 }}>Welcome back!</Typography>
+          <Typography sx={{ opacity: 0.95, fontSize: { xs: 13, md: 14.5 }, mt: 0.4 }}>
+            Here's what's happening with your WhatsApp automation today.
+          </Typography>
+
+          <Box sx={{ mt: 1.8, maxWidth: 420 }}>
+            <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.6 }}>
+              <Typography sx={{ fontSize: 12, fontWeight: 700, opacity: 0.95 }}>Read rate</Typography>
+              <Typography sx={{ fontSize: 12, fontWeight: 800 }}>{readPct}%</Typography>
+            </Stack>
+            <LinearProgress
+              variant="determinate"
+              value={readPct}
+              sx={{
+                height: 7,
+                borderRadius: 99,
+                bgcolor: "rgba(255,255,255,0.25)",
+                "& .MuiLinearProgress-bar": { bgcolor: "#fff", borderRadius: 99 },
+              }}
+            />
+          </Box>
+        </Box>
+
         <Box
           sx={{
-            px: { xs: 2.2, md: 3 },
-            py: { xs: 2.2, md: 3 },
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 2,
-            color: "white",
+            width: 76,
+            height: 76,
+            borderRadius: 3,
+            bgcolor: "rgba(255,255,255,0.16)",
+            border: "1px solid rgba(255,255,255,0.35)",
+            display: { xs: "none", sm: "grid" },
+            placeItems: "center",
           }}
         >
-          <Box>
-            <Typography sx={{ fontSize: 22, fontWeight: 800 }}>
-              Welcome back!
-            </Typography>
-
-            <Typography sx={{ opacity: 0.9, fontWeight: 500, fontSize: 13, mt: 0.4 }}>
-              Here's what's happening with your WhatsApp automation today.
-            </Typography>
-
-          </Box>
-
-          <Box
-            sx={{
-              width: 78,
-              height: 78,
-              borderRadius: 3,
-              bgcolor: "rgba(255,255,255,0.18)",
-              display: { xs: "none", md: "grid" },
-              placeItems: "center",
-              backdropFilter: "blur(8px)",
-            }}
-          >
-            <ChatBubbleOutlineRoundedIcon sx={{ fontSize: 38 }} />
-          </Box>
+          <ChatBubbleOutlineRoundedIcon sx={{ fontSize: 38 }} />
         </Box>
       </Card>
 
-      {error ? (
-        <Card
-          elevation={0}
-          sx={{ border: "1px solid #FCA5A5", bgcolor: "#FEF2F2", borderRadius: 3, mb: 2 }}
-        >
-          <CardContent>
-            <Typography sx={{ fontWeight: 900, color: "#991B1B" }}>{error}</Typography>
-          </CardContent>
-        </Card>
-      ) : null}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }}>
+          {error}
+        </Alert>
+      )}
 
-      {/* Stats cards row */}
-      <Grid container spacing={2.2} sx={{ mb: 2.2 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard
-            title="Messages Sent"
-            value={stats.total}
-            sub="Total Messages"
-            icon={<SendRoundedIcon />}
-            accent="#2563eb"
-            loading={loading}
-          />
-        </Grid>
+      {/* Stat cards */}
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2,
+          mb: 2.5,
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" },
+        }}
+      >
+        <StatCard
+          title="Messages Sent"
+          value={stats.total}
+          sub="Total messages"
+          icon={<SendRoundedIcon />}
+          accent="#2563eb"
+          loading={loading}
+        />
+        <StatCard
+          title="Read"
+          value={stats.read}
+          sub={`Read rate: ${stats.readRate}%`}
+          icon={<DoneAllRoundedIcon />}
+          accent="#16a34a"
+          loading={loading}
+        />
+        <StatCard
+          title="Failed"
+          value={stats.failed}
+          sub="Delivery failed"
+          icon={<ErrorOutlineRoundedIcon />}
+          accent="#ef4444"
+          loading={loading}
+        />
+        <StatCard
+          title="Total Contacts"
+          value={contacts.total}
+          sub={`${contacts.optedIn.toLocaleString()} opted-in • ${contacts.newThisMonth.toLocaleString()} new`}
+          icon={<PeopleAltRoundedIcon />}
+          accent="#9333ea"
+          loading={loading}
+        />
+      </Box>
 
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard
-            title="Read"
-            value={stats.read}
-            sub={`Read rate: ${stats.readRate}%`}
-            icon={<BarChartRoundedIcon />}
-            accent="#16a34a"
-            loading={loading}
-          />
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard
-            title="Failed"
-            value={stats.failed}
-            sub="Delivery failed"
-            icon={<CampaignRoundedIcon />}
-            accent="#f97316"
-            loading={loading}
-          />
-        </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <StatCard
-            title="Total Contacts"
-            value={0}
-            sub="All contacts"
-            icon={<PeopleAltRoundedIcon />}
-            accent="#9333ea"
-            loading={false}
-          />
-        </Grid>
-      </Grid>
-
-      {/* Bottom section: Recent + Actions */}
-      <Grid container spacing={2.2}>
-        {/* Recent Activity */}
-        <Grid item xs={12} md={7}>
-          <Card
-            elevation={0}
-            sx={{ borderRadius: 4, border: "1px solid #E5E7EB", height: "100%" }}
+      {/* Recent campaigns (full width) */}
+      <SectionCard
+        title="Recent Campaigns"
+        icon={<CampaignRoundedIcon sx={{ color: "#64748b" }} />}
+        sx={{ mb: 2.5 }}
+        action={
+          <Button
+            size="small"
+            endIcon={<ArrowForwardRoundedIcon sx={{ fontSize: 16 }} />}
+            onClick={() => navigate("/campaigns")}
+            sx={{ textTransform: "none", fontWeight: 800, color: "#0f766e" }}
           >
-            <CardContent sx={{ p: 2.4 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between">
-                <Stack direction="row" alignItems="center" gap={1}>
-                  <HistoryRoundedIcon sx={{ color: "#64748b" }} />
-                  <Typography sx={{ fontWeight: 900, fontSize: 16 }}>
-                    Recent Activity
-                  </Typography>
-                </Stack>
-                <Button
-                  variant="text"
-                  sx={{ textTransform: "none", fontWeight: 900 }}
-                >
-                  View All
-                </Button>
+            View All
+          </Button>
+        }
+      >
+        {loading ? (
+          Array.from({ length: 3 }).map((_, i) => (
+            <Box key={i} sx={{ px: 2.5, py: 1.6, borderBottom: "1px solid #F1F4F9" }}>
+              <Skeleton width="45%" />
+              <Skeleton width="75%" />
+            </Box>
+          ))
+        ) : campaigns.length === 0 ? (
+          <EmptyState
+            icon={<InboxOutlinedIcon />}
+            title="No campaigns yet"
+            sub="Create your first campaign to see activity here"
+          />
+        ) : (
+          campaigns.map((c) => (
+            <Box
+              key={c.id}
+              sx={{
+                px: 2.5,
+                py: 1.5,
+                borderBottom: "1px solid #F1F4F9",
+                "&:last-child": { borderBottom: 0 },
+              }}
+            >
+              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                <Typography sx={{ fontWeight: 800, fontSize: 14.5 }} noWrap>
+                  {c?.name || "—"}
+                </Typography>
+                <Chip
+                  size="small"
+                  label={c?.status || "DRAFT"}
+                  sx={{ borderRadius: 99, fontWeight: 800, height: 22, ...statusChipSx(c?.status) }}
+                />
               </Stack>
 
-              <Divider sx={{ my: 2 }} />
+              <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap sx={{ mt: 0.9 }}>
+                <MiniChip label={`Total: ${n(c?.totalContacts)}`} bg="rgba(0,0,0,0.06)" color="#334155" />
+                <MiniChip label={`Sent: ${n(c?.sentCount)}`} bg="rgba(46,125,50,0.12)" color="#2e7d32" />
+                <MiniChip label={`Del: ${n(c?.deliveredCount)}`} bg="rgba(2,136,209,0.12)" color="#0288d1" />
+                <MiniChip label={`Read: ${n(c?.readCount)}`} bg="rgba(156,39,176,0.12)" color="#7b1fa2" />
+                <MiniChip label={`Fail: ${n(c?.failedCount)}`} bg="rgba(211,47,47,0.12)" color="#d32f2f" />
+              </Stack>
 
-              <Box sx={{ textAlign: "center", py: 6 }}>
-                <Typography sx={{ fontWeight: 900, color: "#0f172a" }}>
-                  No recent activities
+              <Typography sx={{ mt: 0.8, fontSize: 12, color: "text.secondary", fontWeight: 600 }}>
+                {c?.business?.name || "Business"} • {c?.template?.name || c?.flow?.name || "Template"} •{" "}
+                {fmtDate(c?.createdAt)}
+              </Typography>
+            </Box>
+          ))
+        )}
+      </SectionCard>
+
+      {/* Failed (errors) + Read */}
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2,
+          gridTemplateColumns: { xs: "1fr", lg: "repeat(2, minmax(0, 1fr))" },
+        }}
+      >
+        <SectionCard
+          title="Failed Messages"
+          icon={<ErrorOutlineRoundedIcon sx={{ color: "#ef4444" }} />}
+          action={
+            <Chip
+              size="small"
+              label={`${stats.failed} failed`}
+              sx={{ bgcolor: "rgba(211,47,47,0.12)", color: "#d32f2f", fontWeight: 800 }}
+            />
+          }
+        >
+          {msgLoading ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <Box key={i} sx={{ px: 2.5, py: 1.5, borderBottom: "1px solid #F1F4F9" }}>
+                <Skeleton width="40%" />
+                <Skeleton width="85%" />
+              </Box>
+            ))
+          ) : failedMsgs.length === 0 ? (
+            <EmptyState
+              icon={<CheckCircleOutlineRoundedIcon />}
+              title="No failed messages"
+              sub="Delivery errors will show up here"
+            />
+          ) : (
+            failedMsgs.map((m, i) => (
+              <Box
+                key={m.id || i}
+                sx={{
+                  px: 2.5,
+                  py: 1.4,
+                  borderBottom: "1px solid #F1F4F9",
+                  "&:last-child": { borderBottom: 0 },
+                }}
+              >
+                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                  <Typography sx={{ fontWeight: 800, fontSize: 14, wordBreak: "break-all" }}>
+                    {m?.contact?.phone || "—"}
+                  </Typography>
+                  <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 600, flexShrink: 0 }}>
+                    {fmtDate(m?.createdAt)}
+                  </Typography>
+                </Stack>
+                <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 600, mb: 0.5 }}>
+                  {m.campaignName}
                 </Typography>
-                <Typography sx={{ color: "#64748b", fontWeight: 600, mt: 0.6 }}>
-                  Activities will appear here as you use the app
+                <Typography
+                  sx={{
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    color: "#d32f2f",
+                    bgcolor: "rgba(211,47,47,0.08)",
+                    borderRadius: 1.2,
+                    px: 1,
+                    py: 0.5,
+                    wordBreak: "break-word",
+                  }}
+                >
+                  Error: {m?.error || "Message failed"}
                 </Typography>
               </Box>
-            </CardContent>
-          </Card>
-        </Grid>
+            ))
+          )}
+        </SectionCard>
 
-        {/* Quick Actions */}
-        <Grid item xs={12} md={5}>
-          <Card
-            elevation={0}
-            sx={{ borderRadius: 4, border: "1px solid #E5E7EB", height: "100%" }}
-          >
-            <CardContent sx={{ p: 2.4 }}>
-              <Typography sx={{ fontWeight: 900, fontSize: 16, mb: 2 }}>
-                Quick Actions
-              </Typography>
-
-              <Grid container spacing={1.4}>
-                <Grid item xs={12} sm={6}>
-                  <ActionTile
-                    title={"Send Bulk\nMessage"}
-                    icon={<SendRoundedIcon sx={{ fontSize: 18 }} />}
-                    bg="#2563eb"
-                    onClick={() => alert("Go to Campaigns / Bulk")}
+        <SectionCard
+          title="Recently Read"
+          icon={<DoneAllRoundedIcon sx={{ color: "#16a34a" }} />}
+          action={
+            <Chip
+              size="small"
+              label={`${stats.read} read`}
+              sx={{ bgcolor: "rgba(46,125,50,0.12)", color: "#2e7d32", fontWeight: 800 }}
+            />
+          }
+        >
+          {msgLoading ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <Box key={i} sx={{ px: 2.5, py: 1.5, borderBottom: "1px solid #F1F4F9" }}>
+                <Skeleton width="50%" />
+                <Skeleton width="70%" />
+              </Box>
+            ))
+          ) : readMsgs.length === 0 ? (
+            <EmptyState
+              icon={<DoneAllRoundedIcon />}
+              title="No read messages yet"
+              sub="Messages read by contacts will appear here"
+            />
+          ) : (
+            readMsgs.map((m, i) => (
+              <Box
+                key={m.id || i}
+                sx={{
+                  px: 2.5,
+                  py: 1.4,
+                  borderBottom: "1px solid #F1F4F9",
+                  "&:last-child": { borderBottom: 0 },
+                }}
+              >
+                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                  <Typography sx={{ fontWeight: 800, fontSize: 14, wordBreak: "break-all" }}>
+                    {m?.contact?.phone || "—"}
+                  </Typography>
+                  <Chip
+                    size="small"
+                    label="READ"
+                    sx={{ bgcolor: "rgba(156,39,176,0.12)", color: "#7b1fa2", fontWeight: 800, height: 20 }}
                   />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <ActionTile
-                    title={"Add\nDevice"}
-                    icon={<PhoneIphoneRoundedIcon sx={{ fontSize: 18 }} />}
-                    bg="#16a34a"
-                    onClick={() => alert("Go to WhatsApp / Devices")}
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <ActionTile
-                    title={"Create\nTemplate"}
-                    icon={<DescriptionRoundedIcon sx={{ fontSize: 18 }} />}
-                    bg="#f97316"
-                    onClick={() => alert("Go to Templates")}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <ActionTile
-                    title={"Import\nContacts"}
-                    icon={<PeopleAltRoundedIcon sx={{ fontSize: 18 }} />}
-                    bg="#9333ea"
-                    onClick={() => alert("Go to Contacts")}
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <ActionTile
-                    title={"Chatbot"}
-                    icon={<ChatBubbleOutlineRoundedIcon sx={{ fontSize: 18 }} />}
-                    bg="#4f46e5"
-                    onClick={() => alert("Go to Chatbot")}
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <ActionTile
-                    title={"Reports"}
-                    icon={<BarChartRoundedIcon sx={{ fontSize: 18 }} />}
-                    bg="#ec4899"
-                    onClick={() => alert("Open Reports")}
-                  />
-                </Grid>
-              </Grid>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
+                </Stack>
+                <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 600, mt: 0.3 }}>
+                  {m.campaignName} • {fmtDate(m?.createdAt)}
+                </Typography>
+              </Box>
+            ))
+          )}
+        </SectionCard>
+      </Box>
     </Box>
   );
 }

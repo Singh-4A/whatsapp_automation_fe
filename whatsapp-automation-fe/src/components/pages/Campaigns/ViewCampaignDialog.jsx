@@ -28,7 +28,14 @@ const statusChipSx = (status) => {
 const fmtDate = (iso) => {
     if (!iso) return "—";
     try {
-        return new Date(iso).toLocaleString();
+        return new Date(iso).toLocaleString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+        });
     } catch {
         return "—";
     }
@@ -63,7 +70,7 @@ export default function ViewCampaignDialog({ open, onClose, loading, data }) {
                         {loading ? <Skeleton width={260} /> : (c?.name || "—")}
                     </Typography>
 
-                    <Stack direction="row" spacing={1} flexWrap="wrap">
+                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                         {loading ? (
                             <>
                                 <Skeleton width={140} height={24} />
@@ -82,7 +89,7 @@ export default function ViewCampaignDialog({ open, onClose, loading, data }) {
                     <Divider sx={{ my: 1.2 }} />
 
                     {/* Counts */}
-                    <Stack direction="row" spacing={1} flexWrap="wrap">
+                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                         {loading ? (
                             <Skeleton width={360} />
                         ) : (
@@ -113,11 +120,80 @@ export default function ViewCampaignDialog({ open, onClose, loading, data }) {
                         </Typography>
                     </Box>
 
-                    {/* Messages table (optional) */}
+                    {/* Messages */}
                     <Divider sx={{ my: 1.2 }} />
                     <Typography sx={{ fontWeight: 900, mb: 1 }}>Recent Messages</Typography>
 
-                    <Box sx={{ border: "1px solid #eee", borderRadius: 2, overflow: "hidden" }}>
+                    {/* ===== MOBILE: card list ===== */}
+                    <Box
+                        sx={{
+                            display: { xs: "block", sm: "none" },
+                            border: "1px solid #eee",
+                            borderRadius: 2,
+                            overflow: "hidden",
+                        }}
+                    >
+                        {loading ? (
+                            Array.from({ length: 5 }).map((_, i) => (
+                                <Box key={i} sx={{ p: 1.5, borderBottom: "1px solid #eee" }}>
+                                    <Skeleton width="60%" />
+                                    <Skeleton width="40%" />
+                                    <Skeleton width="80%" />
+                                </Box>
+                            ))
+                        ) : Array.isArray(c?.messages) && c.messages.length > 0 ? (
+                            c.messages.map((m) => (
+                                <Box key={m.id} sx={{ p: 1.5, borderBottom: "1px solid #eee", "&:last-child": { borderBottom: 0 } }}>
+                                    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
+                                        <Typography sx={{ fontWeight: 800, fontSize: 14, wordBreak: "break-all" }}>
+                                            {m?.contact?.phone || "—"}
+                                        </Typography>
+                                        <Chip
+                                            size="small"
+                                            label={String(m?.status || "—")}
+                                            sx={{ borderRadius: 999, fontWeight: 900, bgcolor: "rgba(0,0,0,0.06)", flexShrink: 0 }}
+                                        />
+                                    </Stack>
+
+                                    <Typography sx={{ mt: 0.75, fontSize: 12, fontWeight: 700, color: "text.secondary" }}>
+                                        Created: {fmtDate(m?.createdAt)}
+                                    </Typography>
+
+                                    {m?.error ? (
+                                        <Typography
+                                            sx={{
+                                                mt: 0.5,
+                                                fontSize: 12,
+                                                fontWeight: 700,
+                                                color: "#d32f2f",
+                                                bgcolor: "rgba(211,47,47,0.08)",
+                                                borderRadius: 1,
+                                                px: 1,
+                                                py: 0.5,
+                                                wordBreak: "break-word",
+                                            }}
+                                        >
+                                            Error: {m.error}
+                                        </Typography>
+                                    ) : null}
+                                </Box>
+                            ))
+                        ) : (
+                            <Box sx={{ p: 2 }}>
+                                <Typography sx={{ color: "text.secondary", fontWeight: 700 }}>No messages found</Typography>
+                            </Box>
+                        )}
+                    </Box>
+
+                    {/* ===== DESKTOP / TABLET: table ===== */}
+                    <Box
+                        sx={{
+                            display: { xs: "none", sm: "block" },
+                            border: "1px solid #eee",
+                            borderRadius: 2,
+                            overflowX: "auto",
+                        }}
+                    >
                         <Table size="small">
                             <TableHead>
                                 <TableRow>
@@ -137,13 +213,10 @@ export default function ViewCampaignDialog({ open, onClose, loading, data }) {
                                             <TableCell><Skeleton width={140} /></TableCell>
                                         </TableRow>
                                     ))
-                                ) : (Array.isArray(c?.messages) && c.messages.length > 0 ? (
+                                ) : Array.isArray(c?.messages) && c.messages.length > 0 ? (
                                     c.messages.map((m) => (
                                         <TableRow key={m.id}>
-                                            <TableCell sx={{ fontWeight: 700 }}>
-                                                {m?.contact?.phone || "—"}
-                                            </TableCell>
-
+                                            <TableCell sx={{ fontWeight: 700 }}>{m?.contact?.phone || "—"}</TableCell>
                                             <TableCell>
                                                 <Chip
                                                     size="small"
@@ -154,18 +227,18 @@ export default function ViewCampaignDialog({ open, onClose, loading, data }) {
                                             <TableCell sx={{ maxWidth: 260, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                                 {m?.error || "—"}
                                             </TableCell>
-                                            <TableCell>{fmtDate(m?.createdAt)}</TableCell>
+                                            <TableCell sx={{ whiteSpace: "nowrap" }}>{fmtDate(m?.createdAt)}</TableCell>
                                         </TableRow>
                                     ))
                                 ) : (
                                     <TableRow>
-                                        <TableCell colSpan={3}>
+                                        <TableCell colSpan={4}>
                                             <Typography sx={{ color: "text.secondary", fontWeight: 700 }}>
                                                 No messages found
                                             </Typography>
                                         </TableCell>
                                     </TableRow>
-                                ))}
+                                )}
                             </TableBody>
                         </Table>
                     </Box>
