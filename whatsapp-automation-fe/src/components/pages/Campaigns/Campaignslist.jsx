@@ -1,4 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+// src/components/pages/Campaigns/CampaignsList.jsx
+//
+// Schedule aur Run Now dono par pehle Audience chunne ka form aata hai (5 se 15 contacts),
+// phir message sirf usi audience ko jata hai. AudiencePicker isi file ke neeche hai (alag file nahi chahiye).
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMediaQuery } from "@mui/material";
 
@@ -35,6 +40,11 @@ import {
   DialogContent,
   DialogActions,
   Divider,
+  Alert,
+  Autocomplete,
+  Checkbox,
+  CircularProgress,
+  FormControlLabel,
 } from "@mui/material";
 
 import CampaignIcon from "@mui/icons-material/Campaign";
@@ -51,12 +61,35 @@ import PauseCircleOutlineIcon from "@mui/icons-material/PauseCircleOutline";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
 import PowerOffIcon from "@mui/icons-material/PowerOff";
+import PeopleAltRoundedIcon from "@mui/icons-material/PeopleAltRounded";
+import SellOutlinedIcon from "@mui/icons-material/SellOutlined";
+import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
+import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
+import AccessTimeRoundedIcon from "@mui/icons-material/AccessTimeRounded";
+import StarRoundedIcon from "@mui/icons-material/StarRounded";
+import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 
 import CampaignsSkeleton from "./CampaignsSkeleton";
 import WhatsAppCampaignModal from "./WhatsAppCampaignForm";
 import ViewCampaignDialog from "./ViewCampaignDialog";
 import ScheduleDateTimeField from "./ScheduleDateTimeField";
-import { getScheduleBounds, validateSchedule } from "./scheduleRules";
+import {
+  MAX_RECIPIENTS,
+  MIN_RECIPIENTS,
+  getScheduleBounds,
+  validateRecipients,
+  validateSchedule,
+} from "./scheduleRules";
+import {
+  digitsOf,
+  fetchAudience,
+  fetchContacts,
+  fetchStats,
+  fetchTags,
+  importContacts as importContactsApi,
+  mapContact,
+} from "../../api/contactsApi";
 
 import {
   configureCampaign,
@@ -66,8 +99,11 @@ import {
   getCampaignById,
   toggleCampaignActive,
 } from "../../api/campaignApi";
+import AudiencePicker from "./AudiencePicker";
 
 const STATUS_OPTIONS = ["", "DRAFT", "SCHEDULED", "SENT", "FAILED"];
+
+const EMPTY_AUD = { recipients: 0, contactIds: [], sendToAll: true, label: "", error: "", busy: false };
 
 const statusChipSx = (status) => {
   if (status === "SENT")
@@ -125,6 +161,10 @@ export default function CampaignsList() {
     return () => clearTimeout(t);
   }, [searchValue]);
 
+  // audience (Schedule + Run Now dialog dono mein)
+  const [aud, setAud] = useState(EMPTY_AUD);
+  const [audKey, setAudKey] = useState(0);
+
   // schedule dialog
   const [openCfg, setOpenCfg] = useState(false);
   const [cfgRow, setCfgRow] = useState(null);
@@ -134,7 +174,10 @@ export default function CampaignsList() {
   const [cfgBounds, setCfgBounds] = useState(getScheduleBounds());
   const [savingCfg, setSavingCfg] = useState(false);
 
-  // running
+  // run now dialog
+  const [openRun, setOpenRun] = useState(false);
+  const [runRow, setRunRow] = useState(null);
+  const [runError, setRunError] = useState("");
   const [runningId, setRunningId] = useState("");
 
   // delete confirm
@@ -186,15 +229,96 @@ export default function CampaignsList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
+  // ---------------- Schedule ----------------
   const openSchedule = (row) => {
     setCfgRow(row);
     setCfgName(row?.name || "");
     setCfgScheduledAt(row?.scheduledAt ? toDatetimeLocal(row.scheduledAt) : "");
     setCfgScheduleError("");
     setCfgBounds(getScheduleBounds());
+    setAud(EMPTY_AUD);
+    setAudKey((k) => k + 1); // audience form fresh khule
     setOpenCfg(true);
   };
 
+  const scheduleCampaign = async () => {
+    if (!cfgRow?.id) return;
+
+    // 1) audience: 5 se 15 contacts
+    const recErr = validateRecipients(aud.recipients);
+    if (recErr) {
+      setCfgScheduleError(recErr);
+      return;
+    }
+
+    // 2) time: aane wala hona chahiye
+    const err = validateSchedule(cfgScheduledAt);
+    if (err) {
+      setCfgScheduleError(err);
+      return;
+    }
+
+    try {
+      setSavingCfg(true);
+
+      await configureCampaign(cfgRow.id, {
+        name: cfgName.trim() || cfgRow.name,
+        status: "SCHEDULED",
+        scheduledAt: new Date(cfgScheduledAt).toISOString(),
+        sendToAll: aud.sendToAll,
+        contactIds: aud.sendToAll ? [] : aud.contactIds,
+      });
+
+      setOpenCfg(false);
+      await fetchData({ p: page, s: status, query: q });
+    } catch (e) {
+      console.error(e);
+      setCfgScheduleError(
+        e?.response?.data?.message || e?.message || "Schedule nahi hua"
+      );
+    } finally {
+      setSavingCfg(false);
+    }
+  };
+
+  // ---------------- Run Now ----------------
+  // Buttons par onClick={() => runNow(c)} hi hai, ye ab dialog kholta hai
+  const runNow = (row) => {
+    if (!row?.id) return;
+    setRunRow(row);
+    setRunError("");
+    setAud(EMPTY_AUD);
+    setAudKey((k) => k + 1);
+    setOpenRun(true);
+  };
+
+  const confirmRun = async () => {
+    if (!runRow?.id) return;
+
+    const recErr = validateRecipients(aud.recipients);
+    if (recErr) {
+      setRunError(recErr);
+      return;
+    }
+
+    try {
+      setRunningId(runRow.id);
+      setRunError("");
+      await runCampaign(runRow.id, {
+        sendToAll: aud.sendToAll,
+        contactIds: aud.sendToAll ? [] : aud.contactIds,
+      });
+      setOpenRun(false);
+      await fetchData({ p: page, s: status, query: q });
+    } catch (e) {
+      console.error(e);
+      setRunError(e?.response?.data?.message || e?.message || "Run nahi hua");
+    } finally {
+      setRunningId("");
+    }
+  };
+
+  // ---------------- View / Builder ----------------
   const openViewModal = async (row) => {
     if (!row?.id) return;
     try {
@@ -213,7 +337,6 @@ export default function CampaignsList() {
     }
   };
 
-  // Builder
   const openCampaignBuilder = (row) => {
     const builderId = row?.flowId || row?.flow?.id;
     const campaignId = row?.id;
@@ -228,52 +351,7 @@ export default function CampaignsList() {
     navigate(`/campaigns/campaign-builder/${builderId}?${qs.toString()}`);
   };
 
-  const scheduleCampaign = async () => {
-    if (!cfgRow?.id) return;
-
-    // Send page jaisi hi validation (min 5 min, max 15 din)
-    const err = validateSchedule(cfgScheduledAt);
-    if (err) {
-      setCfgScheduleError(err);
-      return;
-    }
-
-    try {
-      setSavingCfg(true);
-
-      // payload bilkul Send page jaisa
-      await configureCampaign(cfgRow.id, {
-        name: cfgName.trim() || cfgRow.name,
-        status: "SCHEDULED",
-        scheduledAt: new Date(cfgScheduledAt).toISOString(),
-      });
-
-      setOpenCfg(false);
-      await fetchData({ p: page, s: status, query: q });
-    } catch (e) {
-      console.error(e);
-      setCfgScheduleError(
-        e?.response?.data?.message || e?.message || "Schedule nahi hua"
-      );
-    } finally {
-      setSavingCfg(false);
-    }
-  };
-
-  const runNow = async (row) => {
-    if (!row?.id) return;
-    try {
-      setRunningId(row.id);
-      // campaign ke saved contacts par chalega (backend fallback)
-      await runCampaign(row.id, { sendToAll: false, contactIds: [] });
-      await fetchData({ p: page, s: status, query: q });
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setRunningId("");
-    }
-  };
-
+  // ---------------- Delete ----------------
   const askDelete = (row) => {
     setDelRow(row);
     setOpenDel(true);
@@ -299,13 +377,12 @@ export default function CampaignsList() {
     }
   };
 
-  // Open Activate/Deactivate modal
+  // ---------------- Activate / Deactivate ----------------
   const askToggleActive = (row) => {
     setToggleRow(row);
     setOpenToggle(true);
   };
 
-  // Confirm Activate/Deactivate
   const confirmToggleActive = async () => {
     if (!toggleRow?.id) return;
     try {
@@ -780,8 +857,8 @@ export default function CampaignsList() {
       {/* Create Modal */}
       <WhatsAppCampaignModal open={open} onClose={handleClose} />
 
-      {/* Schedule Modal (Send page jaisa) */}
-      <Dialog open={openCfg} onClose={() => setOpenCfg(false)} fullWidth maxWidth="xs">
+      {/* ---------------- Schedule Modal: Audience + Date/Time ---------------- */}
+      <Dialog open={openCfg} onClose={() => !savingCfg && setOpenCfg(false)} fullWidth maxWidth="sm">
         <DialogTitle sx={{ fontWeight: 900 }}>Schedule Campaign</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
           <Stack spacing={2} sx={{ mt: 1 }}>
@@ -792,6 +869,12 @@ export default function CampaignsList() {
               fullWidth
             />
 
+            {/* ✅ pehle audience chunein */}
+            <AudiencePicker resetKey={audKey} onChange={setAud} />
+
+            <Divider />
+
+            <Typography sx={{ fontWeight: 800, fontSize: 14 }}>Send at</Typography>
             <ScheduleDateTimeField
               value={cfgScheduledAt}
               onChange={(v) => {
@@ -813,14 +896,45 @@ export default function CampaignsList() {
           </Stack>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setOpenCfg(false)} sx={{ textTransform: "none" }}>Cancel</Button>
+          <Button disabled={savingCfg} onClick={() => setOpenCfg(false)} sx={{ textTransform: "none" }}>Cancel</Button>
           <Button
             variant="contained"
             onClick={scheduleCampaign}
-            disabled={savingCfg}
+            disabled={savingCfg || aud.busy}
             sx={{ textTransform: "none", fontWeight: 800, bgcolor: "#20c18e", "&:hover": { bgcolor: "#18a97c" } }}
           >
             {savingCfg ? "Saving..." : "Schedule"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* ---------------- Run Now Modal: Audience ---------------- */}
+      <Dialog open={openRun} onClose={() => !runningId && setOpenRun(false)} fullWidth maxWidth="sm">
+        <DialogTitle sx={{ fontWeight: 900 }}>Run Campaign</DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          <Typography sx={{ fontSize: 13, color: "text.secondary", mb: 2 }}>
+            <b>{runRow?.name}</b> ko kin logon ko bhejna hai, wo chunein.
+          </Typography>
+
+          <AudiencePicker resetKey={audKey} onChange={setAud} />
+
+          {runError && (
+            <Typography sx={{ mt: 1.5, fontSize: 13, color: "#d32f2f", fontWeight: 600 }}>
+              {runError}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button disabled={!!runningId} onClick={() => setOpenRun(false)} sx={{ textTransform: "none" }}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={confirmRun}
+            disabled={!!runningId || aud.busy}
+            sx={{ textTransform: "none", fontWeight: 800, bgcolor: "#20c18e", "&:hover": { bgcolor: "#18a97c" } }}
+          >
+            {runningId ? "Sending..." : `Send to ${aud.recipients} contacts`}
           </Button>
         </DialogActions>
       </Dialog>
@@ -902,3 +1016,34 @@ function toDatetimeLocal(iso) {
     return "";
   }
 }
+
+
+// =====================================================================
+// AudiencePicker: Schedule / Run Now dialog ke andar audience chunne ka form
+//   onChange({ recipients, contactIds, sendToAll, label, error, busy })
+// =====================================================================
+const BRAND = "#20c18e";
+const BRAND_DARK = "#18a97c";
+
+const OPTIONS = [
+  { key: "all", title: "All Contacts", icon: PeopleAltRoundedIcon, color: BRAND, bg: "#e3f8f0" },
+  { key: "tags", title: "By Tags", icon: SellOutlinedIcon, color: "#2563EB", bg: "#e5eeff", sub: "VIP, Regular, New" },
+  { key: "select", title: "Select Contacts", icon: PersonRoundedIcon, color: "#2563EB", bg: "#e5eeff", sub: "Choose manually" },
+  { key: "csv", title: "Import CSV", icon: CloudUploadOutlinedIcon, color: "#2563EB", bg: "#e5eeff", sub: "Upload your list" },
+  { key: "recent", title: "Recent Customers", icon: AccessTimeRoundedIcon, color: "#2563EB", bg: "#e5eeff", sub: "Last 30 days" },
+  { key: "optin", title: "Marketing Opt-in", icon: StarRoundedIcon, color: "#F59E0B", bg: "#fff3dc", sub: "Only opted-in" },
+];
+
+const SAMPLE_CSV = "phone,name,tags\n9876543210,Rohit,VIP\n9123456780,Sneha,New|Regular\n";
+
+function parseCsv(text) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length && /phone/i.test(lines[0])) lines.shift();
+  return lines
+    .map((line) => {
+      const [phone = "", name = "", tagsRaw = ""] = line.split(",").map((c) => c.trim());
+      return { phone, name, tags: tagsRaw ? tagsRaw.split(/[|;]/).map((t) => t.trim()).filter(Boolean) : [] };
+    })
+    .filter((r) => digitsOf(r.phone).length >= 8);
+}
+

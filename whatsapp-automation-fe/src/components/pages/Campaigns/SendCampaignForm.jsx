@@ -276,7 +276,7 @@ export default function SendCampaignPage() {
 
     const template = templates.find((t) => String(t.id) === String(templateId)) || null;
     const businessId = String(template?.businessId || business?.id || "");
-    
+
     const apiType = audienceType === "optin" ? "all" : audienceType; // backend sirf opted-in hi bhejta hai
 
     // ---------- initial data ----------
@@ -407,64 +407,66 @@ export default function SendCampaignPage() {
         openReview("later");
     };
 
-   const submit = async () => {
-    if (reviewMode === "later") {
-        const err = validateSchedule(scheduledAt);
-        if (err) { setReviewOpen(false); setScheduleError(err); setScheduleOpen(true); return; }
-    }
-
-    setBusy(true);
-    try {
-        // WhatsApp account: template se, warna business ka pehla account
-        let whatsappAccountId = template?.whatsAppAccountId || "";
-        if (!whatsappAccountId) {
-            const accRes = await getWhatsAppByBusiness({ businessId });
-            const accList = accRes?.data?.data || accRes?.data || accRes || [];
-            whatsappAccountId = Array.isArray(accList) ? accList[0]?.id || "" : "";
-        }
-        if (!whatsappAccountId) throw new Error("WhatsApp account nahi mila");
-
-        // modal jaisa hi flow campaign banao (image + buttons isi se jate hain)
-        const res = await createWhatsAppCampaignWithFlow({
-            businessId,
-            name: name.trim(),
-            whatsappAccountId,
-            templateId: String(template.id),
-            contactIds: sendToAll ? [] : contactIds,
-            sendToAll,
-            type: "FLOW",
-        });
-        const d = res?.data?.data || res?.data || {};
-        const id = d?.campaign?.id;
-        const startNodeId = d?.startNode?.id;
-        if (!id) throw new Error("Campaign create nahi hua");
-
-        if (startNodeId) {
-            await updateChatbotNode(startNodeId, {
-                type: "TEMPLATE",
-                templateId: String(template.id),
-                message: "",
-            });
+    const submit = async () => {
+        if (reviewMode === "later") {
+            const err = validateSchedule(scheduledAt);
+            if (err) { setReviewOpen(false); setScheduleError(err); setScheduleOpen(true); return; }
         }
 
-        if (reviewMode === "now") {
-            await runCampaign(id, { sendToAll, contactIds: sendToAll ? [] : contactIds });
-            setDone({ mode: "now" });
-        } else {
-            await configureCampaign(id, {
+        setBusy(true);
+        try {
+            // WhatsApp account: template se, warna business ka pehla account
+            let whatsappAccountId = template?.whatsAppAccountId || "";
+            if (!whatsappAccountId) {
+                const accRes = await getWhatsAppByBusiness({ businessId });
+                const accList = accRes?.data?.data || accRes?.data || accRes || [];
+                whatsappAccountId = Array.isArray(accList) ? accList[0]?.id || "" : "";
+            }
+            if (!whatsappAccountId) throw new Error("WhatsApp account nahi mila");
+
+            // modal jaisa hi flow campaign banao (image + buttons isi se jate hain)
+            const res = await createWhatsAppCampaignWithFlow({
+                businessId,
                 name: name.trim(),
-                status: "SCHEDULED",
-                scheduledAt: new Date(scheduledAt).toISOString(),
+                whatsappAccountId,
+                templateId: String(template.id),
+                contactIds: sendToAll ? [] : contactIds,
+                sendToAll,
+                type: "FLOW",
             });
-            setDone({ mode: "later", scheduledAt });
+            const d = res?.data?.data || res?.data || {};
+            const id = d?.campaign?.id;
+            const startNodeId = d?.startNode?.id;
+            if (!id) throw new Error("Campaign create nahi hua");
+
+            if (startNodeId) {
+                await updateChatbotNode(startNodeId, {
+                    type: "TEMPLATE",
+                    templateId: String(template.id),
+                    message: "",
+                });
+            }
+
+            if (reviewMode === "now") {
+                await runCampaign(id, { sendToAll, contactIds: sendToAll ? [] : contactIds });
+                setDone({ mode: "now" });
+            } else {
+                await configureCampaign(id, {
+                    name: name.trim(),
+                    status: "SCHEDULED",
+                    scheduledAt: new Date(scheduledAt).toISOString(),
+                    sendToAll,
+                    contactIds: sendToAll ? [] : contactIds,
+                });
+                setDone({ mode: "later", scheduledAt });
+            }
+            setReviewOpen(false);
+        } catch (e) {
+            showToast(e?.response?.data?.message || e?.message || "Kuch gadbad ho gayi", "error");
+        } finally {
+            setBusy(false);
         }
-        setReviewOpen(false);
-    } catch (e) {
-        showToast(e?.response?.data?.message || e?.message || "Kuch gadbad ho gayi", "error");
-    } finally {
-        setBusy(false);
-    }
-};
+    };
     const resetAll = () => {
         setDone(null); setName(""); setTemplateId(""); setScheduledAt("");
         setPicked([]); setPickedTags([]); setAudienceType("all");
