@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import {
   Box, Typography, Button, IconButton, Chip, TextField,
-  CircularProgress, Badge, Alert,
+  CircularProgress, Badge, Alert, InputAdornment,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
@@ -13,6 +13,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
+import SearchIcon from "@mui/icons-material/Search";
 
 const API_URL =import.meta.env.VITE_API_BASE_URL|| "http://localhost:5000/api"; // <-- set your backend URL
 const GREEN = "#16a34a";
@@ -72,6 +73,7 @@ export default function PublicMenuPage() {
   const [data, setData] = useState(null); // {business, categories, products}
   const [loadErr, setLoadErr] = useState("");
   const [cat, setCat] = useState("All");
+  const [query, setQuery] = useState("");
   const [cart, setCart] = useState({}); // { productId: qty }
   const [step, setStep] = useState("menu"); // menu | cart | confirm | success | track
   const [form, setForm] = useState({ name: "", phone: "", table: sp.get("table") || "" });
@@ -103,10 +105,12 @@ export default function PublicMenuPage() {
 
   const products = data?.products || [];
   const waNumber = data?.business?.whatsappNumber || null;
-  const visible = useMemo(
-    () => (cat === "All" ? products : products.filter((p) => p.categoryId === cat)),
-    [products, cat]
-  );
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return products.filter(
+      (p) => (cat === "All" || p.categoryId === cat) && (!q || p.name.toLowerCase().includes(q))
+    );
+  }, [products, cat, query]);
   const cartItems = products.filter((p) => cart[p.id] > 0).map((p) => ({ ...p, qty: cart[p.id] }));
   const total = cartItems.reduce((s, p) => s + p.price * p.qty, 0);
   const count = cartItems.reduce((s, p) => s + p.qty, 0);
@@ -165,7 +169,24 @@ export default function PublicMenuPage() {
           </Typography>
         </Box>
 
-        <Box sx={{ display: "flex", gap: 1, overflowX: "auto", p: 1.5, position: "sticky", top: 0, bgcolor: "#fff", zIndex: 2 }}>
+        <Box sx={{ position: "sticky", top: 0, bgcolor: "#fff", zIndex: 2 }}>
+          <Box sx={{ px: 1.5, pt: 1.5, pb: 1 }}>
+            <TextField
+              type="search"
+              size="small"
+              fullWidth
+              placeholder="Search items..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>
+                ),
+                sx: { borderRadius: 3, bgcolor: "#f3f4f6" },
+              }}
+            />
+          </Box>
+          <Box sx={{ display: "flex", gap: 1, overflowX: "auto", px: 1.5, pb: 1.5 }}>
           {[{ id: "All", name: "All" }, ...data.categories].map((c) => (
             <Chip
               key={c.id}
@@ -179,6 +200,7 @@ export default function PublicMenuPage() {
               }}
             />
           ))}
+          </Box>
         </Box>
 
         <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5, px: 1.5 }}>
@@ -207,7 +229,7 @@ export default function PublicMenuPage() {
             </Box>
           ))}
         </Box>
-        {!visible.length && <Typography sx={{ p: 4, textAlign: "center", color: "text.secondary" }}>No items in this category yet.</Typography>}
+        {!visible.length && <Typography sx={{ p: 4, textAlign: "center", color: "text.secondary" }}>{query.trim() ? "No items match your search." : "No items in this category yet."}</Typography>}
 
         {count > 0 && (
           <Box sx={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%", maxWidth: 480, p: 1.5, bgcolor: "#fff", borderTop: "1px solid #e5e7eb" }}>
