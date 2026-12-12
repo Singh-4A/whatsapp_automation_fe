@@ -34,6 +34,7 @@ import CategoryIcon from "@mui/icons-material/Category";
 import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import SidebarSkeleton from "./SidebarSkeleton ";
+import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 
 
 
@@ -51,11 +52,13 @@ const PERMISSION_MAP = {
   "/settings": "SETTINGS_VIEW",
   "/Product-View": "PRODUCT_VIEW",
   "/category-view": "CATEGORY_VIEW",
-  "/campaigns/send": "CAMPAIGN_CREATE_VIEW"
+  "/campaigns/send": "CAMPAIGN_CREATE_VIEW",
+  "/orders": "ORDER_VIEW",
 };
 
 const links = [
   { to: "/dashboard", label: "Dashboard", icon: <DashboardRoundedIcon /> },
+  { to: "/orders", label: "Orders", icon: <ReceiptLongRoundedIcon /> },
   { to: "/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon /> },
 
   {
