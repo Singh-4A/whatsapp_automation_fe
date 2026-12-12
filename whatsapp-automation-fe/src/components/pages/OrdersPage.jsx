@@ -2,13 +2,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Box, Typography, Tabs, Tab, Table, TableHead, TableRow, TableCell,
-  TableBody, Button, Chip, Paper, Stack, Snackbar,
+  TableBody, Button, Chip, Paper, Stack, Snackbar, Skeleton,
 } from "@mui/material";
 
-const API_URL =  import.meta.env.VITE_API_BASE_URL||"http://localhost:5000/api"; // <-- apna backend URL
-// Apne existing auth/business logic se replace karo:
+const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api"; // <-- apna backend URL
+// Apne existing auth logic se replace karo:
 const getToken = () => localStorage.getItem("token");
-const getBusinessId = () => localStorage.getItem("businessId");
 
 const TABS = [
   { key: "ALL", label: "All", match: () => true },
@@ -28,18 +27,42 @@ const STATUS_UI = {
   CANCELLED: { label: "Rejected", bg: "#fee2e2", color: "#b91c1c" },
 };
 
+const COLUMNS = ["Order ID", "Customer", "Table", "Items", "Total", "Status", "Action"];
+
+// Pehli baar load hote waqt table ke andar placeholder rows
+const SkeletonRows = ({ rows = 5 }) =>
+  Array.from({ length: rows }, (_, r) => (
+    <TableRow key={r}>
+      <TableCell><Skeleton width={70} /></TableCell>
+      <TableCell><Skeleton width={110} /><Skeleton width={90} height={16} /></TableCell>
+      <TableCell><Skeleton width={30} /></TableCell>
+      <TableCell><Skeleton width={160} /></TableCell>
+      <TableCell><Skeleton width={50} /></TableCell>
+      <TableCell><Skeleton variant="rounded" width={70} height={24} sx={{ borderRadius: 4 }} /></TableCell>
+      <TableCell>
+        <Stack direction="row" spacing={1}>
+          <Skeleton variant="rounded" width={70} height={30} />
+          <Skeleton variant="rounded" width={70} height={30} />
+        </Stack>
+      </TableCell>
+    </TableRow>
+  ));
+
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("ALL");
   const [toast, setToast] = useState("");
 
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` };
 
   const load = useCallback(() => {
-    fetch(`${API_URL}/orders?businessId=${getBusinessId()}`, { headers })
-      .then((r) => r.json())
+    const id = localStorage.getItem("businessId");
+    fetch(`${API_URL}/orders${id ? `?businessId=${id}` : ""}`, { headers })
+      .then((r) => r.json().then((d) => (r.ok ? d : Promise.reject(d))))
       .then((d) => setOrders(d.orders || []))
-      .catch(() => {});
+      .catch((e) => setToast(e?.message || "Orders load nahi ho paaye"))
+      .finally(() => setLoading(false));
     // eslint-disable-next-line
   }, []);
 
@@ -50,12 +73,16 @@ export default function OrdersPage() {
   }, [load]);
 
   const setStatus = async (id, status) => {
-    const res = await fetch(`${API_URL}/orders/${id}/status`, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ status }),
-    });
-    setToast(res.ok ? "Order update ho gaya, customer ko WhatsApp bhej diya" : "Update fail ho gaya");
+    try {
+      const res = await fetch(`${API_URL}/orders/${id}/status`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ status }),
+      });
+      setToast(res.ok ? "Order update ho gaya" : "Update fail ho gaya");
+    } catch {
+      setToast("Update fail ho gaya");
+    }
     load();
   };
 
@@ -90,19 +117,22 @@ export default function OrdersPage() {
       <Typography variant="h5" fontWeight={800} sx={{ mb: 2 }}>Orders</Typography>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto" sx={{ mb: 2 }}>
-        {TABS.map((t) => <Tab key={t.key} value={t.key} label={`${t.label} (${counts[t.key]})`} />)}
+        {TABS.map((t) => (
+          <Tab key={t.key} value={t.key} label={loading ? t.label : `${t.label} (${counts[t.key]})`} />
+        ))}
       </Tabs>
 
       <Paper sx={{ overflowX: "auto", borderRadius: 3 }}>
         <Table size="small">
           <TableHead>
             <TableRow>
-              {["Order ID", "Customer", "Table", "Items", "Total", "Status", "Action"].map((h) => (
+              {COLUMNS.map((h) => (
                 <TableCell key={h} sx={{ fontWeight: 700 }}>{h}</TableCell>
               ))}
             </TableRow>
           </TableHead>
           <TableBody>
+            {loading && <SkeletonRows />}
             {rows.map((o) => {
               const ui = STATUS_UI[o.status] || {};
               return (
@@ -124,9 +154,9 @@ export default function OrdersPage() {
                 </TableRow>
               );
             })}
-            {!rows.length && (
+            {!loading && !rows.length && (
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 6, color: "text.secondary" }}>
+                <TableCell colSpan={COLUMNS.length} align="center" sx={{ py: 6, color: "text.secondary" }}>
                   Is tab me abhi koi order nahi hai.
                 </TableCell>
               </TableRow>
