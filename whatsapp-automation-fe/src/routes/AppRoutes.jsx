@@ -38,6 +38,12 @@ import CategoriesPage from "../components/pages/CategoriesPage/CategoriesPage";
 import ContactsPage from "../components/pages/contect/Contects";
 import SendCampaignForm from "../components/pages/Campaigns/SendCampaignForm";
 
+// ✅ NEW: QR menu + orders
+// import PublicMenuPage from "../components/pages/PublicMenu/PublicMenuPage";
+// import OrdersPage from "../components/pages/Orders/OrdersPage";
+import PublicMenuPage from "../components/pages/PublicMenuPage";
+import OrdersPage from "../components/pages/OrdersPage";
+
 function Protected({ children }) {
   const { user, loading } = useAuth();
   if (loading) return null;
@@ -67,6 +73,9 @@ export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<RootRedirect />} />
+
+      {/* ✅ NEW: PUBLIC customer menu (bina login, Protected ke bahar) */}
+      <Route path="/menu/:businessId" element={<PublicMenuPage />} />
 
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<AuthSlide />} />
@@ -111,12 +120,17 @@ export default function AppRoutes() {
         {/* ✅ Campaigns (List + Create) */}
         <Route path="/campaigns">
           <Route index element={<CampaignsList />} />
-          <Route path="create" element={<WhatsAppCampaignForm />} />      // Template-based create
-          <Route path="send" element={<SendCampaignForm />} />            // Simple send form
+          {/* Template-based create */}
+          <Route path="create" element={<WhatsAppCampaignForm />} />
+          {/* Simple send form */}
+          <Route path="send" element={<SendCampaignForm />} />
         </Route>
 
         {/* ✅ Contacts */}
         <Route path="/contacts" element={<ContactsPage />} />
+
+        {/* ✅ NEW: Orders (live order management) */}
+        <Route path="/orders" element={<OrdersPage />} />
 
         <Route path="/inbox" element={<InboxPage />} />
         <Route path="/chatbot-inbox" element={<InboxPage />} />
