@@ -15,10 +15,11 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import SearchIcon from "@mui/icons-material/Search";
 
-const API_URL =import.meta.env.VITE_API_BASE_URL|| "http://localhost:5000/api"; // <-- set your backend URL
+const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api"; // <-- set your backend URL
 const GREEN = "#16a34a";
 const DARK = "#111827";
 const money = (n) => `₹${Number(n).toFixed(0)}`;
+const waLink = (number, text = "track") => `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 
 const Shell = ({ children }) => (
   <Box sx={{ minHeight: "100vh", bgcolor: "#e5e7eb", display: "flex", justifyContent: "center" }}>
@@ -44,15 +45,14 @@ const Img = ({ src, size = 56 }) => (
   />
 );
 
-// Button that opens WhatsApp with "track" prefilled for the business number.
-// Once the customer sends it, the 24-hour window opens and the bot replies with the latest order status.
-const WhatsAppTrackButton = ({ number, sx }) => {
+// Button that opens WhatsApp with a prefilled message for the business number.
+// "confirm KP-1012" sends the order to the restaurant; "track" asks for the latest status.
+const WhatsAppButton = ({ number, text, label, sx }) => {
   if (!number) return null;
-  const href = `https://wa.me/${number}?text=${encodeURIComponent("track")}`;
   return (
     <Button
       component="a"
-      href={href}
+      href={waLink(number, text)}
       target="_blank"
       rel="noopener noreferrer"
       fullWidth
@@ -61,7 +61,7 @@ const WhatsAppTrackButton = ({ number, sx }) => {
       startIcon={<WhatsAppIcon />}
       sx={{ borderColor: GREEN, color: GREEN, borderRadius: 3, py: 1.4, fontWeight: 700, ...sx }}
     >
-      Get updates on WhatsApp
+      {label}
     </Button>
   );
 };
@@ -69,18 +69,26 @@ const WhatsAppTrackButton = ({ number, sx }) => {
 export default function PublicMenuPage() {
   const { businessId } = useParams();
   const [sp] = useSearchParams();
+  const orderKey = `waOrder:${businessId}`;
 
   const [data, setData] = useState(null); // {business, categories, products}
   const [loadErr, setLoadErr] = useState("");
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState({}); // { productId: qty }
-  const [step, setStep] = useState("menu"); // menu | cart | confirm | success | track
+  // {orderNumber, totalAmount} - restored if WhatsApp opened in the same tab
+  const [order, setOrder] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(orderKey)); } catch { return null; }
+  });
+  const [step, setStep] = useState(order ? "success" : "menu"); // menu | cart | confirm | success | track
   const [form, setForm] = useState({ name: "", phone: "", table: sp.get("table") || "" });
   const [placing, setPlacing] = useState(false);
   const [placeErr, setPlaceErr] = useState("");
-  const [order, setOrder] = useState(null); // {orderNumber, totalAmount}
   const [tracking, setTracking] = useState(null);
+
+  useEffect(() => {
+    try { sessionStorage.removeItem(orderKey); } catch { /* ignore */ }
+  }, [orderKey]);
 
   // ---- menu load ----
   useEffect(() => {
@@ -95,7 +103,7 @@ export default function PublicMenuPage() {
     if (step !== "track" || !order) return;
     const load = () =>
       fetch(`${API_URL}/public/orders/${order.orderNumber}`)
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
         .then(setTracking)
         .catch(() => {});
     load();
@@ -107,10 +115,10 @@ export default function PublicMenuPage() {
   const waNumber = data?.business?.whatsappNumber || null;
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return products.filter(
+    return (data?.products || []).filter(
       (p) => (cat === "All" || p.categoryId === cat) && (!q || p.name.toLowerCase().includes(q))
     );
-  }, [products, cat, query]);
+  }, [data, cat, query]);
   const cartItems = products.filter((p) => cart[p.id] > 0).map((p) => ({ ...p, qty: cart[p.id] }));
   const total = cartItems.reduce((s, p) => s + p.price * p.qty, 0);
   const count = cartItems.reduce((s, p) => s + p.qty, 0);
@@ -129,6 +137,11 @@ export default function PublicMenuPage() {
   const placeOrder = async () => {
     setPlacing(true);
     setPlaceErr("");
+
+    // Open the tab right on click, otherwise the browser blocks the popup
+    const waWin = waNumber ? window.open("", "_blank") : null;
+    if (waWin) waWin.opener = null;
+
     try {
       const res = await fetch(`${API_URL}/public/orders`, {
         method: "POST",
@@ -143,17 +156,43 @@ export default function PublicMenuPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || "Order failed. Please try again.");
-      setOrder(json);
+
+      // First line must stay "confirm <order number>" - the bot reads it
+      const message = [
+        `confirm ${json.orderNumber}`,
+        "",
+        `Name: ${form.name.trim()}`,
+        `Mobile: ${form.phone}`,
+        `Table: ${form.table.trim()}`,
+        "",
+        ...cartItems.map((p) => `• ${p.name} x${p.qty} = ${money(p.price * p.qty)}`),
+        "",
+        `Total: ${money(json.totalAmount)}`,
+      ].join("\n");
+      const placed = { ...json, message };
+
+      setOrder(placed);
       setTracking(null);
       setCart({});
       setStep("success");
+
+      if (waNumber) {
+        const url = waLink(waNumber, message);
+        if (waWin) {
+          waWin.location.href = url;
+        } else {
+          // Some QR scanner browsers can't open a new tab
+          try { sessionStorage.setItem(orderKey, JSON.stringify(placed)); } catch { /* ignore */ }
+          window.location.href = url;
+        }
+      }
     } catch (e) {
+      waWin?.close();
       setPlaceErr(e.message);
     } finally {
       setPlacing(false);
     }
   };
-
 
   if (loadErr) return <Shell><Alert severity="error" sx={{ m: 2 }}>{loadErr}</Alert></Shell>;
   if (!data) return <Shell><Box sx={{ p: 6, textAlign: "center" }}><CircularProgress sx={{ color: GREEN }} /></Box></Shell>;
@@ -187,19 +226,19 @@ export default function PublicMenuPage() {
             />
           </Box>
           <Box sx={{ display: "flex", gap: 1, overflowX: "auto", px: 1.5, pb: 1.5 }}>
-          {[{ id: "All", name: "All" }, ...data.categories].map((c) => (
-            <Chip
-              key={c.id}
-              label={c.name}
-              onClick={() => setCat(c.id)}
-              sx={{
-                fontWeight: 600,
-                bgcolor: cat === c.id ? DARK : "#f3f4f6",
-                color: cat === c.id ? "#fff" : DARK,
-                "&:hover": { bgcolor: cat === c.id ? DARK : "#e5e7eb" },
-              }}
-            />
-          ))}
+            {[{ id: "All", name: "All" }, ...data.categories].map((c) => (
+              <Chip
+                key={c.id}
+                label={c.name}
+                onClick={() => setCat(c.id)}
+                sx={{
+                  fontWeight: 600,
+                  bgcolor: cat === c.id ? DARK : "#f3f4f6",
+                  color: cat === c.id ? "#fff" : DARK,
+                  "&:hover": { bgcolor: cat === c.id ? DARK : "#e5e7eb" },
+                }}
+              />
+            ))}
           </Box>
         </Box>
 
@@ -303,8 +342,9 @@ export default function PublicMenuPage() {
 
           {placeErr && <Alert severity="error" sx={{ mt: 2 }}>{placeErr}</Alert>}
           <Button fullWidth size="large" variant="contained" disabled={!canPlace || placing} onClick={placeOrder}
+            startIcon={waNumber && !placing ? <WhatsAppIcon /> : null}
             sx={{ mt: 3, bgcolor: GREEN, borderRadius: 3, py: 1.4, fontWeight: 700, "&:hover": { bgcolor: "#15803d" } }}>
-            {placing ? <CircularProgress size={24} color="inherit" /> : "Confirm Order"}
+            {placing ? <CircularProgress size={24} color="inherit" /> : waNumber ? "Confirm & Send on WhatsApp" : "Confirm Order"}
           </Button>
         </Box>
       </Shell>
@@ -316,20 +356,19 @@ export default function PublicMenuPage() {
       <Shell>
         <Box sx={{ p: 4, pt: 10, textAlign: "center" }}>
           <CheckCircleIcon sx={{ fontSize: 96, color: GREEN }} />
-          <Typography variant="h5" fontWeight={800} sx={{ mt: 2 }}>Order Placed Successfully!</Typography>
-          <Typography sx={{ mt: 1.5 }} color="text.secondary">
-            Your order <b>#{order.orderNumber}</b> is received.
+          <Typography variant="h5" fontWeight={800} sx={{ mt: 2 }}>
+            {waNumber ? "One last step!" : "Order Placed Successfully!"}
           </Typography>
+          <Typography sx={{ mt: 1.5 }} color="text.secondary">
+            {waNumber
+              ? <>Press <b>Send</b> in WhatsApp to send order <b>#{order.orderNumber}</b> to the restaurant.</>
+              : <>Your order <b>#{order.orderNumber}</b> is received.</>}
+          </Typography>
+          <WhatsAppButton number={waNumber} text={order.message} label="Send order on WhatsApp" sx={{ mt: 4 }} />
           <Button fullWidth size="large" variant="contained" onClick={() => setStep("track")}
-            sx={{ mt: 4, bgcolor: GREEN, borderRadius: 3, py: 1.4, fontWeight: 700, "&:hover": { bgcolor: "#15803d" } }}>
+            sx={{ mt: 1.5, bgcolor: GREEN, borderRadius: 3, py: 1.4, fontWeight: 700, "&:hover": { bgcolor: "#15803d" } }}>
             Track Order
           </Button>
-          <WhatsAppTrackButton number={waNumber} sx={{ mt: 1.5 }} />
-          {waNumber && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-              Send us a message on WhatsApp to get order updates directly on your phone.
-            </Typography>
-          )}
         </Box>
       </Shell>
     );
@@ -359,7 +398,12 @@ export default function PublicMenuPage() {
                 </Typography>
               ))}
             </Box>
-            <WhatsAppTrackButton number={waNumber} sx={{ mt: 4 }} />
+            <WhatsAppButton
+              number={waNumber}
+              text={tracking.status === "NEW" ? order.message : "track"}
+              label={tracking.status === "NEW" ? "Send order on WhatsApp" : "Get updates on WhatsApp"}
+              sx={{ mt: 4 }}
+            />
           </>
         )}
       </Box>
