@@ -1,7 +1,7 @@
 // src/components/layout/SidebarMui.jsx
 // Navbar sirf API se mili permissions ke hisaab se banta hai
 
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
   Box, Collapse, Divider, List, ListItemButton, ListItemIcon, ListItemText,
@@ -171,6 +171,7 @@ function NavItem({ link, collapsed, onNavigate, pathname }) {
 
 export default function SidebarMui({ onLogout, onNavigate }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const isMobile = useMediaQuery("(max-width:768px)");
   const [collapsed, setCollapsed] = useState(false);
 
@@ -178,6 +179,18 @@ export default function SidebarMui({ onLogout, onNavigate }) {
   const user = read("user", null);
   const permissions = read("permissions", []);
   const visibleLinks = getVisibleLinks(permissions);
+
+  // Dashboard ki permission nahi hai to pehle allowed page par bhejo
+  const canSeeDashboard = permissions.includes("DASHBOARD_VIEW");
+  const firstAllowed = visibleLinks[0]?.to;
+
+  useEffect(() => {
+    const onHome = ["/", "/dashboard"].includes(pathname.toLowerCase());
+
+    if (onHome && !canSeeDashboard && firstAllowed) {
+      navigate(firstAllowed, { replace: true });
+    }
+  }, [pathname, canSeeDashboard, firstAllowed, navigate]);
 
   const bottomSx = { borderRadius: "14px", justifyContent: collapsed ? "center" : "flex-start" };
   const bottomIconSx = { minWidth: collapsed ? 0 : 40, justifyContent: "center" };
