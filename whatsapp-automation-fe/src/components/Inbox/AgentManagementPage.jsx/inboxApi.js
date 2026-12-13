@@ -51,7 +51,7 @@ export const updateAgentApi = async ({
   agentId,
   name,
   displayName,
-  avatarFile,
+avatarFile,
 }) => {
   const fd = new FormData();
   if (name !== undefined) fd.append("name", name);

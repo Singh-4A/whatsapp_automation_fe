@@ -3,9 +3,23 @@ import api from "../../api/axios";
 /**
  * LOGIN API
  */
+// export const loginApi = async (payload) => {
+//   const response = await api.post("/auth/login", payload);
+//   return response.data;
+// };
+
 export const loginApi = async (payload) => {
-  const response = await api.post("/auth/login", payload);
-  return response.data;
+  const { data } = await api.post("/auth/login", payload);
+
+  if (data.token) localStorage.setItem("token", data.token);
+
+  if (data.user?.role === "AGENT" && data.businessId) {
+    localStorage.setItem("businessId", data.businessId);
+  } else {
+    localStorage.removeItem("businessId"); // purane user ki id na rahe
+  }
+
+  return data;
 };
 
 /**

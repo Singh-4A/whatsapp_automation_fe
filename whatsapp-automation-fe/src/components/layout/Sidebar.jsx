@@ -1,20 +1,11 @@
 // src/components/layout/SidebarMui.jsx
+// Navbar sirf API se mili permissions ke hisaab se banta hai
 
 import { NavLink, useLocation } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  Box,
-  Collapse,
-  Divider,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Typography,
-  Avatar,
-  Tooltip,
-  IconButton,
-  useMediaQuery,
+  Box, Collapse, Divider, List, ListItemButton, ListItemIcon, ListItemText,
+  Typography, Avatar, Tooltip, IconButton, useMediaQuery,
 } from "@mui/material";
 import ContactsRoundedIcon from "@mui/icons-material/ContactsRounded";
 import DashboardRoundedIcon from "@mui/icons-material/DashboardRounded";
@@ -33,310 +24,163 @@ import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
 import CategoryIcon from "@mui/icons-material/Category";
 import ExpandLessRoundedIcon from "@mui/icons-material/ExpandLessRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
-import SidebarSkeleton from "./SidebarSkeleton ";
 import ReceiptLongRoundedIcon from "@mui/icons-material/ReceiptLongRounded";
 
+const listIcon = <ListAltRoundedIcon fontSize="small" />;
 
-
-const PERMISSION_MAP = {
-  "/dashboard": "DASHBOARD_VIEW",
-  "/business": "BUSINESS_VIEW",
-  "/whatsapp": "WHATSAPP_VIEW",
-  "/templates": "TEMPLATE_VIEW",
-  "/campaigns": "CAMPAIGN_VIEW",
-  "/contacts": "CONTACT_VIEW",
-  "/chatbot-inbox": "CHAT_VIEW",
-  "/agents": "AGENT_MANAGEMENT_VIEW",
-  "/user-management": "USER_MANAGEMENT_VIEW",
-  "/Permission-management": "PERMISSION_VIEW",
-  "/settings": "SETTINGS_VIEW",
-  "/Product-View": "PRODUCT_VIEW",
-  "/category-view": "CATEGORY_VIEW",
-  "/campaigns/send": "CAMPAIGN_CREATE_VIEW",
-  "/orders": "ORDER_VIEW",
-};
-
-const links = [
-  { to: "/dashboard", label: "Dashboard", icon: <DashboardRoundedIcon /> },
-  { to: "/orders", label: "Orders", icon: <ReceiptLongRoundedIcon /> },
-  { to: "/whatsapp", label: "WhatsApp", icon: <WhatsAppIcon /> },
-
+// Har menu ke saath uski permission
+const LINKS = [
+  { to: "/dashboard", label: "Dashboard", perm: "DASHBOARD_VIEW", icon: <DashboardRoundedIcon /> },
+  { to: "/orders", label: "Orders", perm: "ORDER_VIEW", icon: <ReceiptLongRoundedIcon /> },
+  { to: "/whatsapp", label: "WhatsApp", perm: "WHATSAPP_VIEW", icon: <WhatsAppIcon /> },
   {
-    to: "/business",
-    label: "Business",
-    icon: <StorefrontRoundedIcon />,
+    to: "/business", label: "Business", icon: <StorefrontRoundedIcon />,
     children: [
-      {
-        to: "/business",
-        label: "Business List",
-        icon: <ListAltRoundedIcon fontSize="small" />,
-      },
+      { to: "/business", label: "Business List", perm: "BUSINESS_VIEW", icon: listIcon },
     ],
   },
-
   {
-    to: "/templates",
-    label: "Templates",
-    icon: <DescriptionRoundedIcon />,
+    to: "/templates", label: "Templates", icon: <DescriptionRoundedIcon />,
     children: [
-      {
-        to: "/templates",
-        label: "Template List",
-        icon: <ListAltRoundedIcon fontSize="small" />,
-      },
+      { to: "/templates", label: "Template List", perm: "TEMPLATE_VIEW", icon: listIcon },
     ],
   },
-
   {
-    to: "/campaigns",
-    label: "Campaigns",
-    icon: <CampaignRoundedIcon />,
+    to: "/campaigns", label: "Campaigns", icon: <CampaignRoundedIcon />,
     children: [
-      {
-        to: "/campaigns",
-        label: "Campaign List",
-        icon: <ListAltRoundedIcon fontSize="small" />,
-      },
-      {
-        to: "/campaigns/send",
-        label: "Send Campaign",
-        icon: <CampaignRoundedIcon />,
-      },
+      { to: "/campaigns", label: "Campaign List", perm: "CAMPAIGN_VIEW", icon: listIcon },
+      { to: "/campaigns/send", label: "Send Campaign", perm: "CAMPAIGN_CREATE_VIEW", icon: <CampaignRoundedIcon /> },
     ],
   },
-
   {
-    to: "/contacts",
-    label: "Contacts",
-    icon: <ContactsRoundedIcon />,
+    to: "/contacts", label: "Contacts", icon: <ContactsRoundedIcon />,
     children: [
-      {
-        to: "/contacts",
-        label: "Contact List",
-        icon: <ListAltRoundedIcon fontSize="small" />,
-      },
+      { to: "/contacts", label: "Contact List", perm: "CONTACT_VIEW", icon: listIcon },
     ],
   },
-
-  { to: "/chatbot-inbox", label: "Chat", icon: <QuestionAnswerRoundedIcon /> },
-  { to: "/category-view", label: "Categories", icon: <CategoryIcon /> },
-  { to: "/Product-View", label: "Products", icon: <ListAltRoundedIcon /> },
-  { to: "/agents", label: "Agents", icon: <SmartToyRoundedIcon /> },
-  { to: "/user-management", label: "User Management", icon: <AddRoundedIcon /> },
-  { to: "/Permission-management", label: "Permission", icon: <SecurityIcon /> },
+  { to: "/chatbot-inbox", label: "Chat", perm: "CHAT_VIEW", icon: <QuestionAnswerRoundedIcon /> },
+  { to: "/category-view", label: "Categories", perm: "CATEGORY_VIEW", icon: <CategoryIcon /> },
+  { to: "/Product-View", label: "Products", perm: "PRODUCT_VIEW", icon: <ListAltRoundedIcon /> },
+  { to: "/agents", label: "Agents", perm: "AGENT_MANAGEMENT_VIEW", icon: <SmartToyRoundedIcon /> },
+  { to: "/user-management", label: "User Management", perm: "USER_MANAGEMENT_VIEW", icon: <AddRoundedIcon /> },
+  { to: "/Permission-management", label: "Permission", perm: "PERMISSION_VIEW", icon: <SecurityIcon /> },
 ];
 
-const SUPER_LINKS = ["/dashboard", "/user-management", "/Permission-management"];
-const ONLY_SUPER = ["/user-management", "/Permission-management"];
-
-// ✅ Check Permission (parent ya uska koi child allowed ho to dikhao)
-const isAllowedLink = (link, permissionSet) => {
-  const perm = PERMISSION_MAP[link.to];
-
-  if (link.children?.length) {
-    return (
-      (perm && permissionSet.has(perm)) ||
-      link.children.some((c) => permissionSet.has(PERMISSION_MAP[c.to]))
-    );
+function read(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
   }
+}
 
-  if (!perm) return true;
-  return permissionSet.has(perm);
-};
+function getVisibleLinks(permissions) {
+  return LINKS.flatMap((l) => {
+    if (!l.children) return permissions.includes(l.perm) ? [l] : [];
 
-// ✅ Single nav item (simple link ya expandable parent)
+    const children = l.children.filter((c) => permissions.includes(c.perm));
+    // parent click par pehla allowed page khulega
+    return children.length ? [{ ...l, to: children[0].to, children }] : [];
+  });
+}
+
+const itemSx = (collapsed) => ({
+  borderRadius: "14px",
+  mb: 0.7,
+  justifyContent: collapsed ? "center" : "flex-start",
+  px: collapsed ? 1 : 1.4,
+  py: 1.1,
+  "&.active": { bgcolor: "rgba(43, 179, 163, 0.12)" },
+  "&.active .MuiListItemIcon-root": { color: "primary.main" },
+  "&.active .MuiListItemText-primary": { fontWeight: 800 },
+});
+
+const iconSx = (collapsed) => ({
+  minWidth: collapsed ? 0 : 40,
+  mr: collapsed ? 0 : 1,
+  justifyContent: "center",
+  color: "#64748b",
+});
+
+const textProps = { fontSize: 14, fontWeight: 600, color: "#334155" };
+
 function NavItem({ link, collapsed, onNavigate, pathname }) {
   const hasChildren = !!link.children?.length;
-  const childActive =
-    hasChildren && link.children.some((c) => pathname.startsWith(c.to));
+  const childActive = hasChildren && link.children.some((c) => pathname.startsWith(c.to));
   const [open, setOpen] = useState(childActive);
 
   useEffect(() => {
     if (childActive) setOpen(true);
   }, [childActive]);
 
-  const baseSx = {
-    borderRadius: "14px",
-    mb: 0.7,
-    justifyContent: collapsed ? "center" : "flex-start",
-    px: collapsed ? 1 : 1.4,
-    py: 1.1,
-    "&.active": {
-      bgcolor: "rgba(43, 179, 163, 0.12)",
-    },
-    "&.active .MuiListItemIcon-root": {
-      color: "primary.main",
-    },
-    "&.active .MuiListItemText-primary": {
-      fontWeight: 800,
-    },
-  };
-
-  const iconSx = {
-    minWidth: collapsed ? 0 : 40,
-    mr: collapsed ? 0 : 1,
-    justifyContent: "center",
-    color: "#64748b",
-  };
-
-  const textProps = { fontSize: 14, fontWeight: 600, color: "#334155" };
-
-  if (!hasChildren) {
-    return (
-      <ListItemButton
-        component={NavLink}
-        to={link.to}
-        onClick={onNavigate}
-        sx={baseSx}
-      >
-        <ListItemIcon sx={iconSx}>{link.icon}</ListItemIcon>
-        {!collapsed && (
-          <ListItemText primary={link.label} primaryTypographyProps={textProps} />
-        )}
-      </ListItemButton>
-    );
-  }
-
   return (
     <>
-      {/* Parent: click = page open (pehle jaisa) + dropdown open */}
       <ListItemButton
         component={NavLink}
         to={link.to}
         onClick={() => {
-          setOpen(true);
+          if (hasChildren) setOpen(true);
           onNavigate?.();
         }}
-        sx={{
-          ...baseSx,
-          bgcolor: childActive ? "rgba(43, 179, 163, 0.08)" : undefined,
-        }}
+        sx={itemSx(collapsed)}
       >
-        <ListItemIcon sx={iconSx}>{link.icon}</ListItemIcon>
+        <ListItemIcon sx={iconSx(collapsed)}>{link.icon}</ListItemIcon>
         {!collapsed && (
-          <>
-            <ListItemText
-              primary={link.label}
-              primaryTypographyProps={textProps}
-            />
-            {/* Chevron: sirf dropdown toggle, navigate nahi karta */}
-            <Box
-              component="span"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setOpen((o) => !o);
-              }}
-              sx={{ display: "flex", alignItems: "center" }}
-            >
-              {open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
-            </Box>
-          </>
+          <ListItemText primary={link.label} primaryTypographyProps={textProps} />
+        )}
+        {hasChildren && !collapsed && (
+          <Box
+            component="span"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setOpen((o) => !o);
+            }}
+            sx={{ display: "flex", alignItems: "center" }}
+          >
+            {open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+          </Box>
         )}
       </ListItemButton>
 
-      <Collapse in={open && !collapsed} timeout="auto" unmountOnExit>
-        <List disablePadding>
-          {link.children.map((c) => (
-            <ListItemButton
-              key={c.to}
-              component={NavLink}
-              to={c.to}
-              end
-              onClick={onNavigate}
-              sx={{ ...baseSx, pl: 4.5, py: 0.8 }}
-            >
-              <ListItemIcon sx={{ ...iconSx, minWidth: 32 }}>
-                {c.icon}
-              </ListItemIcon>
-              <ListItemText
-                primary={c.label}
-                primaryTypographyProps={{ ...textProps, fontSize: 13 }}
-              />
-            </ListItemButton>
-          ))}
-        </List>
-      </Collapse>
+      {hasChildren && (
+        <Collapse in={open && !collapsed} timeout="auto" unmountOnExit>
+          <List disablePadding>
+            {link.children.map((c) => (
+              <ListItemButton
+                key={c.to}
+                component={NavLink}
+                to={c.to}
+                end
+                onClick={onNavigate}
+                sx={{ ...itemSx(collapsed), pl: 4.5, py: 0.8 }}
+              >
+                <ListItemIcon sx={{ ...iconSx(collapsed), minWidth: 32 }}>{c.icon}</ListItemIcon>
+                <ListItemText
+                  primary={c.label}
+                  primaryTypographyProps={{ ...textProps, fontSize: 13 }}
+                />
+              </ListItemButton>
+            ))}
+          </List>
+        </Collapse>
+      )}
     </>
   );
 }
 
 export default function SidebarMui({ onLogout, onNavigate }) {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const isMobile = useMediaQuery("(max-width:768px)");
-
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [permissionKeys, setPermissionKeys] = useState([]);
   const [collapsed, setCollapsed] = useState(false);
-console.log(user,"user")
-  // ✅ Auto collapse for mobile
-  // useEffect(() => {
-  //   if (isMobile) {
-  //     setCollapsed(true);
-  //   } else {
-  //     setCollapsed(false);
-  //   }
-  // }, [isMobile]);
 
-  // ✅ Fetch user + permission
-  useEffect(() => {
-    const fetchUserAndPermissions = async () => {
-      try {
-        const storedUser = JSON.parse(localStorage.getItem("user") || "null");
+  // Har render par padho, taaki naya login turant dikhe
+  const user = read("user", null);
+  const permissions = read("permissions", []);
+  const visibleLinks = getVisibleLinks(permissions);
 
-        if (!storedUser?.id) {
-          setLoading(false);
-          return;
-        }
-
-        setUser(storedUser);
-        const permissionArray = JSON.parse(
-          localStorage.getItem("permissions") || "null"
-        );
-        setPermissionKeys(permissionArray || []);
-      } catch (error) {
-        console.error("Permission fetch failed:", error);
-        setPermissionKeys([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchUserAndPermissions();
-  }, []);
-
-  const permissionSet = useMemo(
-    () => new Set(permissionKeys),
-    [permissionKeys]
-  );
-
-  // ✅ Allowed links + sirf allowed children
-  const visibleLinks = useMemo(() => {
-    // Super Admin ko sirf apne menu
-    if (user?.role === "SUPER_ADMIN") {
-      return links.filter((l) => SUPER_LINKS.includes(l.to));
-    }
-
-    // Client ko User Management / Permission kabhi nahi
-    return links
-      .filter((l) => !ONLY_SUPER.includes(l.to) && isAllowedLink(l, permissionSet))
-      .map((l) =>
-        l.children
-          ? {
-              ...l,
-              children: l.children.filter((c) =>
-                permissionSet.has(PERMISSION_MAP[c.to])
-              ),
-            }
-          : l
-      );
-  }, [permissionSet, user]);
-
-  const canSeeSettings = permissionSet.has("SETTINGS_VIEW");
-
-  if (loading) {
-    return <SidebarSkeleton />;
-  }
+  const bottomSx = { borderRadius: "14px", justifyContent: collapsed ? "center" : "flex-start" };
+  const bottomIconSx = { minWidth: collapsed ? 0 : 40, justifyContent: "center" };
 
   return (
     <Box
@@ -351,28 +195,11 @@ console.log(user,"user")
         p: collapsed ? 1 : 2,
       }}
     >
-      {/* HEADER */}
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          px: 1,
-          py: 1,
-        }}
-      >
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", px: 1, py: 1 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Avatar
-            sx={{
-              bgcolor: "primary.main",
-              width: 36,
-              height: 36,
-              borderRadius: "12px",
-            }}
-          >
-            <WhatsAppIcon/>
+          <Avatar sx={{ bgcolor: "primary.main", width: 36, height: 36, borderRadius: "12px" }}>
+            <WhatsAppIcon />
           </Avatar>
-
           {!collapsed && (
             <Box>
               <Typography fontWeight={900}>WhatsApp</Typography>
@@ -392,72 +219,39 @@ console.log(user,"user")
 
       <Divider sx={{ my: 2 }} />
 
-      {/* NAV */}
-      <List sx={{ flex: 1 }}>
+      <List sx={{ flex: 1, overflowY: "auto" }}>
         {visibleLinks.map((l) => (
           <NavItem
             key={l.label}
             link={l}
             collapsed={collapsed}
             onNavigate={onNavigate}
-            pathname={location.pathname}
+            pathname={pathname}
           />
         ))}
       </List>
 
-      {/* BOTTOM */}
       <Box sx={{ mt: "auto" }}>
         <Divider sx={{ my: 1.5 }} />
-
         <List>
-          {canSeeSettings && (
-            <ListItemButton
-              component={NavLink}
-              to="/settings"
-              onClick={onNavigate}
-              sx={{
-                borderRadius: "14px",
-                justifyContent: collapsed ? "center" : "flex-start",
-              }}
-            >
-              <ListItemIcon
-                sx={{
-                  minWidth: collapsed ? 0 : 40,
-                  justifyContent: "center",
-                }}
-              >
+          {permissions.includes("SETTINGS_VIEW") && (
+            <ListItemButton component={NavLink} to="/settings" onClick={onNavigate} sx={bottomSx}>
+              <ListItemIcon sx={bottomIconSx}>
                 <SettingsRoundedIcon />
               </ListItemIcon>
-
               {!collapsed && <ListItemText primary="Settings" />}
             </ListItemButton>
           )}
 
           <Tooltip title="Logout">
-            <ListItemButton
-              onClick={onLogout}
-              sx={{
-                borderRadius: "14px",
-                justifyContent: collapsed ? "center" : "flex-start",
-              }}
-            >
-              <ListItemIcon
-                sx={{
-                  minWidth: collapsed ? 0 : 40,
-                  justifyContent: "center",
-                  color: "#ef4444",
-                }}
-              >
+            <ListItemButton onClick={onLogout} sx={bottomSx}>
+              <ListItemIcon sx={{ ...bottomIconSx, color: "#ef4444" }}>
                 <LogoutRoundedIcon />
               </ListItemIcon>
-
               {!collapsed && (
                 <ListItemText
                   primary="Logout"
-                  primaryTypographyProps={{
-                    fontWeight: 700,
-                    color: "#ef4444",
-                  }}
+                  primaryTypographyProps={{ fontWeight: 700, color: "#ef4444" }}
                 />
               )}
             </ListItemButton>
