@@ -38,6 +38,7 @@ import InboxOutlinedIcon from "@mui/icons-material/InboxOutlined";
 import { getCampaignDashboard } from "../../api/dashboard.api";
 import { fetchStats } from "../../api/contactsApi";
 import { getAllCampaigns, getCampaignById } from "../../api/campaignApi";
+import SuperAdminDashboard from "./SuperAdminDashboard";
 
 /* ----------------------------- helpers ----------------------------- */
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -150,7 +151,7 @@ function MiniChip({ label, bg, color }) {
 }
 
 /* ----------------------------- page -------------------------------- */
-export default function Dashboard() {
+function ClientDashboard() {
   const navigate = useNavigate();
 
   const tenantId = useMemo(
@@ -589,4 +590,10 @@ export default function Dashboard() {
       </Box>
     </Box>
   );
+}
+
+/* Super Admin ko client list, baaki sabko normal dashboard */
+export default function Dashboard() {
+  const user = JSON.parse(localStorage.getItem("user") || "null");
+  return user?.role === "SUPER_ADMIN" ? <SuperAdminDashboard /> : <ClientDashboard />;
 }

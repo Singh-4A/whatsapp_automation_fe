@@ -126,6 +126,9 @@ const links = [
   { to: "/Permission-management", label: "Permission", icon: <SecurityIcon /> },
 ];
 
+const SUPER_LINKS = ["/dashboard", "/user-management", "/Permission-management"];
+const ONLY_SUPER = ["/user-management", "/Permission-management"];
+
 // ✅ Check Permission (parent ya uska koi child allowed ho to dikhao)
 const isAllowedLink = (link, permissionSet) => {
   const perm = PERMISSION_MAP[link.to];
@@ -266,7 +269,7 @@ export default function SidebarMui({ onLogout, onNavigate }) {
   const [loading, setLoading] = useState(true);
   const [permissionKeys, setPermissionKeys] = useState([]);
   const [collapsed, setCollapsed] = useState(false);
-
+console.log(user,"user")
   // ✅ Auto collapse for mobile
   // useEffect(() => {
   //   if (isMobile) {
@@ -308,22 +311,26 @@ export default function SidebarMui({ onLogout, onNavigate }) {
   );
 
   // ✅ Allowed links + sirf allowed children
-  const visibleLinks = useMemo(
-    () =>
-      links
-        .filter((l) => isAllowedLink(l, permissionSet))
-        .map((l) =>
-          l.children
-            ? {
+  const visibleLinks = useMemo(() => {
+    // Super Admin ko sirf apne menu
+    if (user?.role === "SUPER_ADMIN") {
+      return links.filter((l) => SUPER_LINKS.includes(l.to));
+    }
+
+    // Client ko User Management / Permission kabhi nahi
+    return links
+      .filter((l) => !ONLY_SUPER.includes(l.to) && isAllowedLink(l, permissionSet))
+      .map((l) =>
+        l.children
+          ? {
               ...l,
               children: l.children.filter((c) =>
                 permissionSet.has(PERMISSION_MAP[c.to])
               ),
             }
-            : l
-        ),
-    [permissionSet]
-  );
+          : l
+      );
+  }, [permissionSet, user]);
 
   const canSeeSettings = permissionSet.has("SETTINGS_VIEW");
 
