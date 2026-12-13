@@ -4,7 +4,7 @@ import {
   Box, Typography, Tabs, Tab, Table, TableHead, TableRow, TableCell,
   TableBody, Button, Chip, Paper, Stack, Snackbar, Skeleton, Pagination,
   IconButton, Menu, MenuItem, Select, OutlinedInput, InputAdornment,
-  Dialog, DialogTitle, DialogContent, DialogActions, useMediaQuery,
+  Dialog, DialogTitle, DialogContent, DialogActions, Link, useMediaQuery,
 } from "@mui/material";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
@@ -38,7 +38,29 @@ const inRange = (date, range) => {
   return new Date(date) >= from;
 };
 
-const COLUMNS = ["Order ID", "Customer", "Table", "Items", "Total", "Status", "Action"];
+const COLUMNS = ["Order ID", "Customer", "Address", "Items", "Total", "Status", "Action"];
+
+// Address column: lamba address 2 line me cut hoga, hover par poora dikhega
+const AddressCell = ({ order }) => {
+  const text = order.deliveryAddress || (order.tableNumber ? `Table ${order.tableNumber}` : "");
+  const hasPin = order.deliveryLat != null && order.deliveryLng != null;
+  return (
+    <Box sx={{ minWidth: 160, maxWidth: 240 }}>
+      {(text || !hasPin) && (
+        <Typography variant="body2" title={text}
+          sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word" }}>
+          {text || "-"}
+        </Typography>
+      )}
+      {hasPin && (
+        <Link variant="body2" target="_blank" rel="noreferrer" sx={{ color: GREEN }}
+          href={`https://maps.google.com/?q=${order.deliveryLat},${order.deliveryLng}`}>
+          View on map
+        </Link>
+      )}
+    </Box>
+  );
+};
 
 // Pehli baar load hote waqt table ke andar placeholder rows
 const SkeletonRows = ({ rows = 5 }) =>
@@ -46,7 +68,7 @@ const SkeletonRows = ({ rows = 5 }) =>
     <TableRow key={r}>
       <TableCell><Skeleton width={70} /></TableCell>
       <TableCell><Skeleton width={110} /><Skeleton width={90} height={16} /></TableCell>
-      <TableCell><Skeleton width={30} /></TableCell>
+      <TableCell><Skeleton width={150} /></TableCell>
       <TableCell><Skeleton width={160} /></TableCell>
       <TableCell><Skeleton width={50} /></TableCell>
       <TableCell><Skeleton variant="rounded" width={70} height={24} sx={{ borderRadius: 4 }} /></TableCell>
@@ -133,7 +155,7 @@ export default function OrdersPage() {
   const filtered = orders.filter(
     (o) =>
       inRange(o.createdAt, range) &&
-      (!q || [o.orderNumber, o.customerName, o.contact?.name, o.contact?.phone]
+      (!q || [o.orderNumber, o.customerName, o.contact?.name, o.contact?.phone, o.deliveryAddress]
         .some((v) => String(v || "").toLowerCase().includes(q)))
   );
   const rows = filtered.filter((o) => TABS.find((t) => t.key === tab).match(o.status));
@@ -196,7 +218,7 @@ export default function OrdersPage() {
                         <Typography sx={{ fontWeight: 600 }}>{o.customerName || o.contact?.name}</Typography>
                         <Typography variant="body2" sx={{ color: "text.secondary" }}>{formatPhone(o.contact?.phone)}</Typography>
                       </TableCell>
-                      <TableCell>{o.tableNumber || "-"}</TableCell>
+                      <TableCell><AddressCell order={o} /></TableCell>
                       <TableCell>{o.items.map((i) => <div key={i.id}>{i.productName} ({i.quantity})</div>)}</TableCell>
                       <TableCell sx={{ fontWeight: 700 }}>₹{o.totalAmount}</TableCell>
                       <TableCell>

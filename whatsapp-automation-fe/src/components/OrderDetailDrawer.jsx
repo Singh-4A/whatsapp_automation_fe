@@ -19,7 +19,6 @@ import SendIcon from "@mui/icons-material/Send";
 import DoneIcon from "@mui/icons-material/Done";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
 import useOrderSound from "../hooks/useOrderSound";
-// import useOrderSound from "./hooks/useOrderSound";
 
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 export const GREEN = "#078a43";
