@@ -58,6 +58,34 @@ const TABS = [
   { key: "DELIVERED", label: "Delivered", icon: <DeliveryDiningIcon />, match: (s) => s === "COMPLETED" },
 ];
 
+// ---------- Fertilizer business ke labels ----------
+const isFertilizer = () => localStorage.getItem("businessType") === "FERTILIZER";
+
+const FERT_STATUS = {
+  NEW:        { label: "🟡 Pending",          hi: "नया ऑर्डर आया है",            bg: "#fef3c7", color: "#b45309" },
+  CONFIRMED:  { label: "🔵 Confirmed",        hi: "दुकानदार ने ऑर्डर स्वीकार किया", bg: "#dbeafe", color: "#1d4ed8" },
+  PROCESSING: { label: "🟣 Processing",       hi: "ऑर्डर तैयार हो रहा है",         bg: "#f3e8ff", color: "#7e22ce" },
+  READY:      { label: "🟠 Ready",            hi: "ऑर्डर तैयार है",               bg: "#ffedd5", color: "#c2410c" },
+  SHIPPED:    { label: "🚚 Out for Delivery", hi: "डिलीवरी के लिए निकल गया",       bg: "#cffafe", color: "#0e7490" },
+  COMPLETED:  { label: "🟢 Delivered",        hi: "ग्राहक को मिल गया",            bg: "#dcfce7", color: "#15803d" },
+  CANCELLED:  { label: "🔴 Cancelled",        hi: "ऑर्डर रद्द हो गया",             bg: "#fee2e2", color: "#b91c1c" },
+};
+
+const getUi = (status) => (isFertilizer() ? FERT_STATUS[status] : STATUS_UI[status]) || {};
+
+const statusTab = (key, label, status, icon) => ({ key, label, icon, match: (s) => s === status });
+
+const FERT_TABS = [
+  TABS[0],
+  statusTab("PENDING", "Pending", "NEW", <PendingActionsIcon />),
+  statusTab("CONFIRMED", "Confirmed", "CONFIRMED", <CheckCircleIcon />),
+  statusTab("PROCESSING", "Processing", "PROCESSING", <Inventory2Icon />),
+  statusTab("READY", "Ready", "READY", <CheckCircleIcon />),
+  statusTab("SHIPPED", "Out for Delivery", "SHIPPED", <DeliveryDiningIcon />),
+  statusTab("DELIVERED", "Delivered", "COMPLETED", <CheckCircleIcon />),
+  statusTab("CANCELLED", "Cancelled", "CANCELLED", <ListAltIcon />),
+];
+
 const RANGES = { ALL: "All Orders", TODAY: "Today", WEEK: "Last 7 days", MONTH: "Last 30 days" };
 const PER_PAGE = 10;
 
@@ -129,7 +157,7 @@ const StatCard = ({ icon, label, value, bg, color }) => (
 );
 
 const OrderCard = ({ order, selected, onOpen, onMore }) => {
-  const ui = STATUS_UI[order.status] || {};
+  const ui = getUi(order.status);
   const name = order.customerName || order.contact?.name || "Customer";
   const isNew = order.status === "NEW";
   return (
@@ -243,14 +271,18 @@ export default function OrdersPage() {
       (!q || [o.orderNumber, o.customerName, o.contact?.name, o.contact?.phone, o.deliveryAddress]
         .some((v) => String(v || "").toLowerCase().includes(q)))
   );
-  const rows = filtered.filter((o) => TABS.find((t) => t.key === tab).match(o.status));
+  const tabs = isFertilizer() ? FERT_TABS : TABS;
+  const findTab = (key) => tabs.find((t) => t.key === key) || tabs[0];
+  const rows = filtered.filter((o) => findTab(tab).match(o.status));
   const pages = Math.max(Math.ceil(rows.length / PER_PAGE), 1);
   // delete/refresh ke baad page khali na reh jaye
   const safePage = Math.min(page, pages - 1);
   const start = safePage * PER_PAGE;
   const pageRows = rows.slice(start, start + PER_PAGE);
 
-  const countOf = (key) => filtered.filter((o) => TABS.find((t) => t.key === key).match(o.status)).length;
+  const countOf = (key) => filtered.filter((o) => findTab(key).match(o.status)).length;
+  // Mobile ka teesra stat card
+  const midTab = findTab(isFertilizer() ? "PROCESSING" : "PREPARING");
   const sales = filtered
     .filter((o) => o.status !== "CANCELLED")
     .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
@@ -282,7 +314,7 @@ export default function OrdersPage() {
         <Stack direction="row" spacing={1}>
           <StatCard icon={<ShoppingCartIcon />} label="Orders" value={filtered.length} bg="#e3f7f1" color={GREEN} />
           <StatCard icon={<PendingActionsIcon />} label="Pending" value={countOf("PENDING")} bg="#fff1e4" color="#f57c00" />
-          <StatCard icon={TABS[2].icon} label={TABS[2].label} value={countOf("PREPARING")} bg="#f3ebfd" color="#8b3fe0" />
+          <StatCard icon={midTab.icon} label={midTab.label} value={countOf(midTab.key)} bg="#f3ebfd" color="#8b3fe0" />
           <StatCard icon={<CurrencyRupeeIcon />} label="Sales" bg="#e8f0fe" color="#0b57e3"
             value={new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(sales)} />
         </Stack>
@@ -323,14 +355,14 @@ export default function OrdersPage() {
         <RefreshIcon />
       </Fab>
 
-      {/* Bottom navigation */}
-      <Stack direction="row" sx={{ position: "relative", "&::before": { content: "\"\"", position: "absolute", inset: 0, bgcolor: "#f8f9fd", zIndex: -1 }, bgcolor: "#fff", borderRadius: "22px 22px 0 0", boxShadow: "0 -4px 16px rgba(20,30,70,.08)",
-        pb: "env(safe-area-inset-bottom)" }}>
-        {TABS.map((t) => {
+      {/* Bottom navigation (zyada tabs hon to side me scroll hoga) */}
+      <Stack direction="row" sx={{ overflowX: "auto", flexShrink: 0, bgcolor: "#fff", borderRadius: "22px 22px 0 0",
+        boxShadow: "0 -4px 16px rgba(20,30,70,.08)", pb: "env(safe-area-inset-bottom)" }}>
+        {tabs.map((t) => {
           const active = tab === t.key;
           return (
             <ButtonBase key={t.key} aria-pressed={active} onClick={() => { setTab(t.key); setPage(0); }}
-              sx={{ flex: 1, minWidth: 0, flexDirection: "column", py: 1, color: active ? GREEN : "#737d99" }}>
+              sx={{ flex: "1 0 72px", flexDirection: "column", py: 1, px: 0.5, color: active ? GREEN : "#737d99" }}>
               <Badge badgeContent={loading ? 0 : countOf(t.key)}
                 sx={{ "& .MuiBadge-badge": { bgcolor: active ? GREEN : "#e3e6f0", color: active ? "#fff" : "#111a36", fontWeight: 700 } }}>
                 {t.icon}
@@ -373,11 +405,11 @@ export default function OrdersPage() {
           sx={{ bgcolor: "#fff", borderRadius: 2.5, width: 290 }} />
       </Stack>
 
-      <Tabs value={tab} onChange={(_, v) => { setTab(v); setPage(0); }} variant="scrollable" scrollButtons="auto"
+      <Tabs value={findTab(tab).key} onChange={(_, v) => { setTab(v); setPage(0); }} variant="scrollable" scrollButtons="auto"
         sx={{ mb: 1.5, "& .MuiTab-root": { textTransform: "none", fontWeight: 600, fontSize: 16 },
           "& .Mui-selected": { color: `${GREEN} !important`, fontWeight: 800 },
           "& .MuiTabs-indicator": { bgcolor: GREEN, height: 3 } }}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <Tab key={t.key} value={t.key} label={loading ? t.label : `${t.label} (${countOf(t.key)})`} />
         ))}
       </Tabs>
@@ -391,7 +423,7 @@ export default function OrdersPage() {
             <TableBody>
               {loading && <SkeletonRows />}
               {pageRows.map((o) => {
-                const ui = STATUS_UI[o.status] || {};
+                const ui = getUi(o.status);
                 return (
                   <TableRow key={o.id} hover selected={openId === o.id}>
                     <TableCell>
@@ -409,6 +441,9 @@ export default function OrdersPage() {
                     <TableCell sx={{ fontWeight: 700 }}>₹{o.totalAmount}</TableCell>
                     <TableCell>
                       <Chip size="small" label={ui.label || o.status} sx={{ bgcolor: ui.bg, color: ui.color, fontWeight: 700, px: 0.5 }} />
+                      {ui.hi && (
+                        <Typography variant="caption" sx={{ display: "block", mt: 0.25, color: "text.secondary" }}>{ui.hi}</Typography>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
