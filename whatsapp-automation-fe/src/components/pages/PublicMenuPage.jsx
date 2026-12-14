@@ -1,5 +1,5 @@
 // src/pages/PublicMenuPage.jsx
-// Public restaurant menu + cart + WhatsApp order flow
+// Public product catalogue + cart + WhatsApp order flow
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
@@ -207,7 +207,7 @@ export default function PublicMenuPage() {
       })
       .catch(() => {
         if (active) {
-          setLoadErr("Couldn't load the menu. Please scan the QR code again.");
+          setLoadErr("Couldn't load the products. Please scan the QR code again.");
         }
       });
 
@@ -417,7 +417,7 @@ export default function PublicMenuPage() {
 
     return (
       <Shell>
-        {/* Restaurant header */}
+        {/* Store header */}
         <Box
           sx={{
             bgcolor: DARK,
@@ -435,7 +435,7 @@ export default function PublicMenuPage() {
             {data.business.name}
           </Typography>
           <Typography sx={{ opacity: 0.78, mt: 0.5, fontSize: 14 }}>
-            Delicious Food, Always Fresh
+            {data.business.tagline || "Latest Smartphones at Best Prices"}
           </Typography>
           <Box
             sx={{
@@ -459,7 +459,7 @@ export default function PublicMenuPage() {
               }}
             />
             <Typography fontSize={11} fontWeight={600} sx={{ color: "#e5e7eb" }}>
-              Freshly prepared for you
+              100% Genuine Products
             </Typography>
           </Box>
         </Box>
@@ -481,7 +481,7 @@ export default function PublicMenuPage() {
               type="search"
               size="small"
               fullWidth
-              placeholder="Search your favourite food..."
+              placeholder="Search mobiles..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               InputProps={{
@@ -513,7 +513,7 @@ export default function PublicMenuPage() {
                 color="#111827"
                 letterSpacing={0.1}
               >
-                Explore Menu
+                Explore Products
               </Typography>
               <Typography fontSize={11} color="#9ca3af">
                 Swipe to see more
@@ -616,7 +616,7 @@ export default function PublicMenuPage() {
               key={p.id}
               sx={{
                 border: "1px solid #e8eaed",
-                borderRadius: 3.5,
+                borderRadius: "14px",
                 overflow: "hidden",
                 bgcolor: "#fff",
                 minWidth: 0,
@@ -627,15 +627,17 @@ export default function PublicMenuPage() {
             >
               <Box
                 component="img"
-                src={p.imageUrl || "https://placehold.co/300x200?text=Food"}
+                src={p.imageUrl || "https://placehold.co/300x200?text=Product"}
                 alt={p.name}
                 loading="lazy"
                 sx={{
                   width: "100%",
-                  height: 112,
+                  height: 150,
                   display: "block",
-                  objectFit: "cover",
-                  bgcolor: "#f3f4f6",
+                  objectFit: "contain",
+                  bgcolor: "#fff",
+                  pt: 1,
+                  boxSizing: "border-box",
                 }}
               />
               <Box sx={{ p: 1.15 }}>
@@ -742,13 +744,13 @@ export default function PublicMenuPage() {
             >
               <Box
                 component="img"
-                src={p.imageUrl || "https://placehold.co/120x120?text=Food"}
+                src={p.imageUrl || "https://placehold.co/120x120?text=Product"}
                 alt=""
                 sx={{
                   width: 56,
                   height: 56,
                   borderRadius: 2,
-                  objectFit: "cover",
+                  objectFit: "contain",
                 }}
               />
               <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -874,7 +876,7 @@ export default function PublicMenuPage() {
             label="Suggestions (optional)"
             multiline
             minRows={2}
-            placeholder="e.g. Less spicy, no onion"
+            placeholder="e.g. Preferred colour or variant"
             value={form.note}
             inputProps={{ maxLength: 150 }}
             onChange={(e) => update("note", e.target.value)}
@@ -939,7 +941,7 @@ export default function PublicMenuPage() {
             {waNumber ? (
               <>
                 Press <b>Send</b> in WhatsApp to send order{" "}
-                <b>#{order.orderNumber}</b> to the restaurant.
+                <b>#{order.orderNumber}</b> to the store.
               </>
             ) : (
               <>
@@ -969,13 +971,13 @@ export default function PublicMenuPage() {
   }
 
   const LABEL = {
-    NEW: "Order received. Waiting for the restaurant to accept",
+    NEW: "Order received. Waiting for the store to accept",
     CONFIRMED: "Order accepted",
-    PROCESSING: "Your order is being prepared. It will be ready soon",
+    PROCESSING: "Your order is being packed. It will be ready soon",
     READY: "Your order is ready!",
     SHIPPED: "Your order is on the way",
     COMPLETED: "Order delivered. Thank you!",
-    CANCELLED: "Sorry, the restaurant couldn't accept your order",
+    CANCELLED: "Sorry, the store couldn't accept your order",
   };
 
   return (
