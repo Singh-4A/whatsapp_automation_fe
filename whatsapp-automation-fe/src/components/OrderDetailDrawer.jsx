@@ -27,10 +27,13 @@ import useOrderSound from "../hooks/useOrderSound";
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 export const GREEN = "#078a43";
 
+// ECOMMERCE (mobile shop, kirana) me "Preparing" ki jagah "Packing" dikhega
+export const isShop = () => localStorage.getItem("businessType") === "ECOMMERCE";
+
 export const STATUS_UI = {
   NEW: { label: "Pending", bg: "#fef3c7", color: "#b45309" },
   CONFIRMED: { label: "Accepted", bg: "#dbe6ff", color: "#1d3fd8" },
-  PROCESSING: { label: "Preparing", bg: "#f0ddff", color: "#7e22ce" },
+  PROCESSING: { get label() { return isShop() ? "Packing" : "Preparing"; }, bg: "#f0ddff", color: "#7e22ce" },
   READY: { label: "Ready", bg: "#dcfce7", color: "#15803d" },
   SHIPPED: { label: "On the way", bg: "#ffedd5", color: "#c2410c" },
   COMPLETED: { label: "Delivered", bg: "#eceef1", color: "#374151" },
@@ -39,7 +42,7 @@ export const STATUS_UI = {
 
 export const NEXT_ACTIONS = {
   NEW: [["CONFIRMED", "Accept order"], ["CANCELLED", "Reject order"]],
-  CONFIRMED: [["PROCESSING", "Start preparing"]],
+  get CONFIRMED() { return [["PROCESSING", isShop() ? "Start packing" : "Start preparing"]]; },
   PROCESSING: [["READY", "Mark ready"]],
   READY: [["COMPLETED", "Mark delivered"]],
   SHIPPED: [["COMPLETED", "Mark delivered"]],

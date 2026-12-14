@@ -18,22 +18,42 @@ import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import PendingActionsIcon from "@mui/icons-material/PendingActions";
+import Inventory2Icon from "@mui/icons-material/Inventory2";
 import SoupKitchenIcon from "@mui/icons-material/SoupKitchen";
 import CurrencyRupeeIcon from "@mui/icons-material/CurrencyRupee";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import DeliveryDiningIcon from "@mui/icons-material/DeliveryDining";
 import ListAltIcon from "@mui/icons-material/ListAlt";
-import OrderDetailDrawer, { GREEN, STATUS_UI, NEXT_ACTIONS, formatPhone } from "../OrderDetailDrawer";
+import OrderDetailDrawer, { GREEN, isShop, STATUS_UI, NEXT_ACTIONS, formatPhone } from "../OrderDetailDrawer";
 import useOrderSound from "../../hooks/useOrderSound";
 
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api"; // <-- apna backend URL
 // Apne existing auth logic se replace karo:
 const getToken = () => localStorage.getItem("token");
 
+// Business ka naam aur type backend se lao
+function useBusiness(businessId) {
+  const [name, setName] = useState(localStorage.getItem("businessName") || "");
+
+  useEffect(() => {
+    if (!businessId) return;
+    fetch(`${API_URL}/public/menu/${businessId}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(({ business }) => {
+        localStorage.setItem("businessName", business.name);
+        localStorage.setItem("businessType", business.businessType || "");
+        setName(business.name);
+      })
+      .catch(() => {});
+  }, [businessId]);
+
+  return name;
+}
+
 const TABS = [
   { key: "ALL", label: "All", icon: <ListAltIcon />, match: () => true },
   { key: "PENDING", label: "Pending", icon: <PendingActionsIcon />, match: (s) => s === "NEW" },
-  { key: "PREPARING", label: "Preparing", icon: <SoupKitchenIcon />, match: (s) => ["CONFIRMED", "PROCESSING"].includes(s) },
+  { key: "PREPARING", get label() { return isShop() ? "Packing" : "Preparing"; }, get icon() { return isShop() ? <Inventory2Icon /> : <SoupKitchenIcon />; }, match: (s) => ["CONFIRMED", "PROCESSING"].includes(s) },
   { key: "READY", label: "Ready", icon: <CheckCircleIcon />, match: (s) => s === "READY" },
   { key: "DELIVERED", label: "Delivered", icon: <DeliveryDiningIcon />, match: (s) => s === "COMPLETED" },
 ];
@@ -157,6 +177,8 @@ export default function OrdersPage() {
   const isMobile = useMediaQuery("(max-width:899.95px)", { noSsr: true });
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const businessName =
+    useBusiness(localStorage.getItem("businessId") || orders[0]?.businessId) || "My Business";
 
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` };
   const checkNewOrder = useOrderSound("/notification.mp3");
@@ -233,7 +255,6 @@ export default function OrdersPage() {
     .filter((o) => o.status !== "CANCELLED")
     .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
   const pendingCount = orders.filter((o) => o.status === "NEW").length;
-  const businessName = localStorage.getItem("businessName") || "Golu Technologies";
 
   const mobileView = (
     <Box sx={{ position: "fixed", inset: 0, zIndex: 1150, display: "flex", flexDirection: "column", bgcolor: GREEN }}>
@@ -242,14 +263,18 @@ export default function OrdersPage() {
         sx={{ alignItems: "center", color: "#fff", px: 2, pt: "calc(14px + env(safe-area-inset-top))", pb: 1.75 }}>
         <Avatar sx={{ width: 52, height: 52, bgcolor: "#0a9d4c" }}><WhatsAppIcon sx={{ fontSize: 34 }} /></Avatar>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography noWrap sx={{ fontWeight: 800, fontSize: 19 }}>{businessName}</Typography>
+          {/* lamba naam 2 line me dikhega */}
+          <Typography sx={{ fontWeight: 800, fontSize: 17, lineHeight: 1.25, display: "-webkit-box",
+            WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+            {businessName}
+          </Typography>
           <Typography noWrap variant="body2" sx={{ opacity: 0.9 }}>WhatsApp Automation</Typography>
         </Box>
         <IconButton aria-label="Pending orders" sx={{ color: "#fff" }}
           onClick={() => { setTab("PENDING"); setPage(0); }}>
           <Badge badgeContent={pendingCount} color="error"><NotificationsNoneIcon sx={{ fontSize: 30 }} /></Badge>
         </IconButton>
-        <Avatar sx={{ bgcolor: "#fff", color: GREEN, fontWeight: 900 }}>{businessName.charAt(0)}</Avatar>
+        <Avatar sx={{ bgcolor: "#fff", color: GREEN, fontWeight: 900 }}>{businessName.charAt(0).toUpperCase()}</Avatar>
       </Stack>
 
       {/* White sheet */}
@@ -257,7 +282,7 @@ export default function OrdersPage() {
         <Stack direction="row" spacing={1}>
           <StatCard icon={<ShoppingCartIcon />} label="Orders" value={filtered.length} bg="#e3f7f1" color={GREEN} />
           <StatCard icon={<PendingActionsIcon />} label="Pending" value={countOf("PENDING")} bg="#fff1e4" color="#f57c00" />
-          <StatCard icon={<SoupKitchenIcon />} label="Preparing" value={countOf("PREPARING")} bg="#f3ebfd" color="#8b3fe0" />
+          <StatCard icon={TABS[2].icon} label={TABS[2].label} value={countOf("PREPARING")} bg="#f3ebfd" color="#8b3fe0" />
           <StatCard icon={<CurrencyRupeeIcon />} label="Sales" bg="#e8f0fe" color="#0b57e3"
             value={new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(sales)} />
         </Stack>
@@ -332,7 +357,10 @@ export default function OrdersPage() {
           <Box sx={{ bgcolor: GREEN, color: "#fff", borderRadius: 2.5, width: 56, height: 56, display: "grid", placeItems: "center" }}>
             <ShoppingCartIcon fontSize="large" />
           </Box>
-          <Typography variant="h4" sx={{ fontWeight: 800 }}>Orders</Typography>
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 800 }}>Orders</Typography>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>{businessName}</Typography>
+          </Box>
         </Stack>
         <Select size="small" value={range} onChange={(e) => { setRange(e.target.value); setPage(0); }}
           startAdornment={<CalendarMonthOutlinedIcon fontSize="small" sx={{ mr: 1 }} />}
