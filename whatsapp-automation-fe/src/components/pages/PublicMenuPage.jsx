@@ -15,6 +15,7 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import SearchIcon from "@mui/icons-material/Search";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
+import FertilizerStore from "./FertilizerStore";
 
 const API_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
@@ -26,7 +27,7 @@ const waLink = (number, text) =>
   `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 const mapLink = (c) => `https://maps.google.com/?q=${c.lat},${c.lng}`;
 
-// Business type ke hisaab se text: RESTAURANT = food, baaki = shop
+// Business type ke hisaab se text: RESTAURANT = food, FERTILIZER = khad/beej, baaki = shop
 const SHOP_TEXT = {
   tagline: "Latest Smartphones at Best Prices",
   badge: "100% Genuine Products",
@@ -132,7 +133,7 @@ export default function PublicMenuPage() {
     }
   });
   const [step, setStep] = useState(order ? "success" : "menu");
-  const [form, setForm] = useState({ name: "", phone: "", address: "", note: "" });
+  const [form, setForm] = useState({ name: "", phone: "", address: "", note: "", crop: "" });
   const [coords, setCoords] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locErr, setLocErr] = useState("");
@@ -212,7 +213,8 @@ export default function PublicMenuPage() {
 
   const phoneOk = /^\d{10}$/.test(form.phone);
   const address = form.address.trim();
-  const note = form.note.trim();
+  // Fertilizer me crop ka naam note ke saath jata hai
+  const note = [form.crop.trim() && `Crop: ${form.crop.trim()}`, form.note.trim()].filter(Boolean).join(", ");
   const canPlace = form.name.trim() && phoneOk && (address || coords) && count > 0;
 
   // GPS coordinates -> readable address (OpenStreetMap)
@@ -348,6 +350,16 @@ export default function PublicMenuPage() {
     );
   }
 
+  if (data.business.businessType === "FERTILIZER") {
+    return (
+      <FertilizerStore
+        {...{ business: data.business, categories, products, cart, cartItems, count, total, change,
+          step, setStep, form, update, phoneOk, canPlace, coords, setCoords, getLocation, locating, locErr,
+          placeOrder, placing, placeErr, order, tracking, waNumber }}
+      />
+    );
+  }
+
   if (step === "menu") {
     const categoryItems = [{ id: "All", name: "All" }, ...categories];
 
@@ -469,7 +481,7 @@ export default function PublicMenuPage() {
                 overflow: "hidden", bgcolor: "#fff", minWidth: 0, boxShadow: "0 2px 8px rgba(15,23,42,.035)",
                 transition: "transform .18s ease, box-shadow .18s ease", "&:active": { transform: "scale(.985)" } }}
             >
-              {/* Food photo poora card bharta hai, mobile photo bina kate dikhta hai */}
+              {/* Food photo poora card bharta hai, mobile photo bina kate dikhti hai */}
               <Box
                 component="img"
                 src={p.imageUrl || "https://placehold.co/300x200?text=Product"}
