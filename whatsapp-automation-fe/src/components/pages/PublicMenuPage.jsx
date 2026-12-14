@@ -3,16 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
-  Box,
-  Typography,
-  Button,
-  IconButton,
-  Chip,
-  TextField,
-  CircularProgress,
-  Badge,
-  Alert,
-  InputAdornment,
+  Box, Typography, Button, IconButton, Chip, TextField,
+  CircularProgress, Badge, Alert, InputAdornment,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
@@ -33,6 +25,25 @@ const money = (n) => `₹${Number(n).toFixed(0)}`;
 const waLink = (number, text) =>
   `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 const mapLink = (c) => `https://maps.google.com/?q=${c.lat},${c.lng}`;
+
+// Business type ke hisaab se text: RESTAURANT = food, baaki = shop
+const SHOP_TEXT = {
+  tagline: "Latest Smartphones at Best Prices",
+  badge: "100% Genuine Products",
+  search: "Search mobiles...",
+  explore: "Explore Products",
+  note: "e.g. Preferred colour or variant",
+  processing: "Your order is being packed. It will be ready soon",
+};
+
+const FOOD_TEXT = {
+  tagline: "Fresh & Tasty Food, Made for You",
+  badge: "Freshly Prepared",
+  search: "Search food & drinks...",
+  explore: "Explore Menu",
+  note: "e.g. Less spicy, no onion",
+  processing: "Your order is being prepared. It will be ready soon",
+};
 
 const solid = {
   bgcolor: GREEN,
@@ -61,80 +72,35 @@ const row = {
 };
 
 const Shell = ({ children }) => (
-  <Box
-    sx={{
-      minHeight: "100vh",
-      bgcolor: "#eef0f2",
-      display: "flex",
-      justifyContent: "center",
-    }}
-  >
-    <Box
-      sx={{
-        width: "100%",
-        maxWidth: 480,
-        minHeight: "100vh",
-        bgcolor: "#fff",
-        pb: 12,
-        boxShadow: "0 0 35px rgba(15,23,42,.06)",
-      }}
-    >
+  <Box sx={{ minHeight: "100vh", bgcolor: "#eef0f2", display: "flex", justifyContent: "center" }}>
+    <Box sx={{ width: "100%", maxWidth: 480, minHeight: "100vh", bgcolor: "#fff", pb: 12,
+      boxShadow: "0 0 35px rgba(15,23,42,.06)" }}>
       {children}
     </Box>
   </Box>
 );
 
 const TopBar = ({ title, onBack }) => (
-  <Box
-    sx={{
-      ...row,
-      p: 1.5,
-      bgcolor: DARK,
-      color: "#fff",
-      position: "sticky",
-      top: 0,
-      zIndex: 5,
-    }}
-  >
+  <Box sx={{ ...row, p: 1.5, bgcolor: DARK, color: "#fff", position: "sticky", top: 0, zIndex: 5 }}>
     <IconButton onClick={onBack} sx={{ color: "#fff" }}>
       <ArrowBackIcon />
     </IconButton>
-    <Typography
-      fontWeight={800}
-      sx={{ flex: 1, textAlign: "center", pr: 5 }}
-    >
+    <Typography fontWeight={800} sx={{ flex: 1, textAlign: "center", pr: 5 }}>
       {title}
     </Typography>
   </Box>
 );
 
 const Qty = ({ qty, onChange }) => (
-  <Box
-    sx={{
-      display: "flex",
-      alignItems: "center",
-      gap: 0.35,
-      bgcolor: "#f0fdf4",
-      border: "1px solid #bbf7d0",
-      borderRadius: 5,
-      px: 0.25,
-    }}
-  >
-    <IconButton
-      size="small"
-      onClick={() => onChange(-1)}
-      sx={{ color: "#15803d" }}
-    >
+  <Box sx={{ display: "flex", alignItems: "center", gap: 0.35, bgcolor: "#f0fdf4",
+    border: "1px solid #bbf7d0", borderRadius: 5, px: 0.25 }}>
+    <IconButton size="small" onClick={() => onChange(-1)} sx={{ color: "#15803d" }}>
       <RemoveIcon fontSize="small" />
     </IconButton>
     <Typography fontWeight={800} fontSize={13} sx={{ minWidth: 14, textAlign: "center" }}>
       {qty}
     </Typography>
-    <IconButton
-      size="small"
-      onClick={() => onChange(1)}
-      sx={{ color: "#15803d" }}
-    >
+    <IconButton size="small" onClick={() => onChange(1)} sx={{ color: "#15803d" }}>
       <AddIcon fontSize="small" />
     </IconButton>
   </Box>
@@ -142,17 +108,8 @@ const Qty = ({ qty, onChange }) => (
 
 const WhatsAppButton = ({ number, text, label }) =>
   number ? (
-    <Button
-      component="a"
-      href={waLink(number, text)}
-      target="_blank"
-      rel="noopener noreferrer"
-      fullWidth
-      size="large"
-      variant="outlined"
-      startIcon={<WhatsAppIcon />}
-      sx={{ ...outline, mt: 3 }}
-    >
+    <Button component="a" href={waLink(number, text)} target="_blank" rel="noopener noreferrer"
+      fullWidth size="large" variant="outlined" startIcon={<WhatsAppIcon />} sx={{ ...outline, mt: 3 }}>
       {label}
     </Button>
   ) : null;
@@ -175,12 +132,7 @@ export default function PublicMenuPage() {
     }
   });
   const [step, setStep] = useState(order ? "success" : "menu");
-  const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    address: "",
-    note: "",
-  });
+  const [form, setForm] = useState({ name: "", phone: "", address: "", note: "" });
   const [coords, setCoords] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locErr, setLocErr] = useState("");
@@ -230,15 +182,15 @@ export default function PublicMenuPage() {
     return () => clearInterval(t);
   }, [step, order]);
 
+  const isFood = data?.business?.businessType === "RESTAURANT";
+  const text = isFood ? FOOD_TEXT : SHOP_TEXT;
   const products = data?.products || [];
   const categories = data?.categories || [];
   const waNumber = data?.business?.whatsappNumber || null;
   const q = query.trim().toLowerCase();
 
   const visible = products.filter(
-    (p) =>
-      (cat === "All" || p.categoryId === cat) &&
-      (!q || p.name.toLowerCase().includes(q))
+    (p) => (cat === "All" || p.categoryId === cat) && (!q || p.name.toLowerCase().includes(q))
   );
 
   const cartItems = products
@@ -256,8 +208,7 @@ export default function PublicMenuPage() {
   const change = (id, d) =>
     setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] || 0) + d) }));
 
-  const update = (key, value) =>
-    setForm((prev) => ({ ...prev, [key]: value }));
+  const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const phoneOk = /^\d{10}$/.test(form.phone);
   const address = form.address.trim();
@@ -272,30 +223,24 @@ export default function PublicMenuPage() {
       );
       if (!res.ok) throw new Error();
 
-      const text = String((await res.json()).display_name || "").slice(0, 300);
-      if (!text) throw new Error();
+      const found = String((await res.json()).display_name || "").slice(0, 300);
+      if (!found) throw new Error();
 
       const previous = autoAddress.current;
-      autoAddress.current = text;
+      autoAddress.current = found;
 
       // Never overwrite an address the customer typed or edited.
       setForm((prev) =>
-        !prev.address.trim() || prev.address === previous
-          ? { ...prev, address: text }
-          : prev
+        !prev.address.trim() || prev.address === previous ? { ...prev, address: found } : prev
       );
     } catch {
-      setLocErr(
-        "Location added, but we couldn't find the address. Please type it."
-      );
+      setLocErr("Location added, but we couldn't find the address. Please type it.");
     }
   };
 
   const getLocation = () => {
     if (!navigator.geolocation) {
-      return setLocErr(
-        "Location isn't supported here. Please type your address."
-      );
+      return setLocErr("Location isn't supported here. Please type your address.");
     }
 
     setLocating(true);
@@ -308,9 +253,7 @@ export default function PublicMenuPage() {
         setLocating(false);
       },
       () => {
-        setLocErr(
-          "Couldn't get your location. Allow permission or type your address."
-        );
+        setLocErr("Couldn't get your location. Allow permission or type your address.");
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000 }
@@ -335,10 +278,7 @@ export default function PublicMenuPage() {
           address,
           location: coords,
           note,
-          items: cartItems.map((p) => ({
-            productId: p.id,
-            quantity: p.qty,
-          })),
+          items: cartItems.map((p) => ({ productId: p.id, quantity: p.qty })),
         }),
       });
 
@@ -357,9 +297,7 @@ export default function PublicMenuPage() {
         ...(coords ? [`Location: ${mapLink(coords)}`] : []),
         ...(note ? [`Note: ${note}`] : []),
         "",
-        ...cartItems.map(
-          (p) => `• ${p.name} x${p.qty} = ${money(p.price * p.qty)}`
-        ),
+        ...cartItems.map((p) => `• ${p.name} x${p.qty} = ${money(p.price * p.qty)}`),
         "",
         `Total: ${money(json.totalAmount)}`,
       ].join("\n");
@@ -395,9 +333,7 @@ export default function PublicMenuPage() {
   if (loadErr) {
     return (
       <Shell>
-        <Alert severity="error" sx={{ m: 2 }}>
-          {loadErr}
-        </Alert>
+        <Alert severity="error" sx={{ m: 2 }}>{loadErr}</Alert>
       </Shell>
     );
   }
@@ -418,70 +354,32 @@ export default function PublicMenuPage() {
     return (
       <Shell>
         {/* Store header */}
-        <Box
-          sx={{
-            bgcolor: DARK,
-            color: "#fff",
-            px: 2.5,
-            pt: 3,
-            pb: 3.2,
-            borderBottomLeftRadius: 22,
-            borderBottomRightRadius: 22,
-            background:
-              "linear-gradient(135deg, #111827 0%, #1f2937 65%, #14532d 140%)",
-          }}
-        >
+        <Box sx={{ color: "#fff", px: 2.5, pt: 3, pb: 3.2, borderBottomLeftRadius: 22, borderBottomRightRadius: 22,
+          background: "linear-gradient(135deg, #111827 0%, #1f2937 65%, #14532d 140%)" }}>
           <Typography variant="h5" fontWeight={900} letterSpacing={-0.4}>
             {data.business.name}
           </Typography>
           <Typography sx={{ opacity: 0.78, mt: 0.5, fontSize: 14 }}>
-            {data.business.tagline || "Latest Smartphones at Best Prices"}
+            {data.business.tagline || text.tagline}
           </Typography>
-          <Box
-            sx={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 0.7,
-              mt: 1.5,
-              px: 1.2,
-              py: 0.55,
-              borderRadius: 10,
-              bgcolor: "rgba(255,255,255,.1)",
-              border: "1px solid rgba(255,255,255,.12)",
-            }}
-          >
-            <Box
-              sx={{
-                width: 7,
-                height: 7,
-                borderRadius: "50%",
-                bgcolor: "#4ade80",
-              }}
-            />
+          <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.7, mt: 1.5, px: 1.2, py: 0.55,
+            borderRadius: 10, bgcolor: "rgba(255,255,255,.1)", border: "1px solid rgba(255,255,255,.12)" }}>
+            <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: "#4ade80" }} />
             <Typography fontSize={11} fontWeight={600} sx={{ color: "#e5e7eb" }}>
-              100% Genuine Products
+              {text.badge}
             </Typography>
           </Box>
         </Box>
 
-        {/* Sticky search and redesigned category navigation */}
-        <Box
-          sx={{
-            position: "sticky",
-            top: 0,
-            bgcolor: "#fff",
-            zIndex: 4,
-            pt: 1.5,
-            pb: 1.3,
-            boxShadow: "0 5px 15px rgba(15,23,42,.045)",
-          }}
-        >
+        {/* Sticky search and category navigation */}
+        <Box sx={{ position: "sticky", top: 0, bgcolor: "#fff", zIndex: 4, pt: 1.5, pb: 1.3,
+          boxShadow: "0 5px 15px rgba(15,23,42,.045)" }}>
           <Box sx={{ px: 1.5 }}>
             <TextField
               type="search"
               size="small"
               fullWidth
-              placeholder="Search mobiles..."
+              placeholder={text.search}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               InputProps={{
@@ -496,10 +394,7 @@ export default function PublicMenuPage() {
                   fontSize: 14,
                   "& fieldset": { borderColor: "#e5e7eb" },
                   "&:hover fieldset": { borderColor: "#bbf7d0" },
-                  "&.Mui-focused fieldset": {
-                    borderColor: GREEN,
-                    borderWidth: 1,
-                  },
+                  "&.Mui-focused fieldset": { borderColor: GREEN, borderWidth: 1 },
                 },
               }}
             />
@@ -507,13 +402,8 @@ export default function PublicMenuPage() {
 
           <Box sx={{ px: 1.8, mt: 1.7, mb: 0.8 }}>
             <Box sx={{ ...row, mb: 1 }}>
-              <Typography
-                fontSize={13}
-                fontWeight={800}
-                color="#111827"
-                letterSpacing={0.1}
-              >
-                Explore Products
+              <Typography fontSize={13} fontWeight={800} color="#111827" letterSpacing={0.1}>
+                {text.explore}
               </Typography>
               <Typography fontSize={11} color="#9ca3af">
                 Swipe to see more
@@ -522,23 +412,12 @@ export default function PublicMenuPage() {
 
             <Box
               ref={categoryScrollRef}
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-                overflowX: "auto",
-                overflowY: "hidden",
-                whiteSpace: "nowrap",
-                pb: 0.4,
-                scrollBehavior: "smooth",
-                WebkitOverflowScrolling: "touch",
-                scrollbarWidth: "none",
-                "&::-webkit-scrollbar": { display: "none" },
-              }}
+              sx={{ display: "flex", alignItems: "center", gap: 1, overflowX: "auto", overflowY: "hidden",
+                whiteSpace: "nowrap", pb: 0.4, scrollBehavior: "smooth", WebkitOverflowScrolling: "touch",
+                scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}
             >
               {categoryItems.map((c) => {
                 const selected = cat === c.id;
-                const itemCount = categoryCount(c.id);
 
                 return (
                   <Button
@@ -558,39 +437,19 @@ export default function PublicMenuPage() {
                       letterSpacing: 0,
                       color: selected ? "#fff" : "#4b5563",
                       bgcolor: selected ? "#17251f" : "#f3f4f6",
-                      border: selected
-                        ? "1px solid #17251f"
-                        : "1px solid #edf0f2",
-                      boxShadow: selected
-                        ? "0 4px 10px rgba(23,37,31,.16)"
-                        : "none",
-                      "&:hover": {
-                        bgcolor: selected ? "#17251f" : "#e9edef",
-                      },
+                      border: selected ? "1px solid #17251f" : "1px solid #edf0f2",
+                      boxShadow: selected ? "0 4px 10px rgba(23,37,31,.16)" : "none",
+                      "&:hover": { bgcolor: selected ? "#17251f" : "#e9edef" },
                       transition: "all .18s ease",
                     }}
                   >
                     <Box sx={{ display: "flex", alignItems: "center", gap: 0.65 }}>
                       {c.name}
-                      <Box
-                        component="span"
-                        sx={{
-                          minWidth: 17,
-                          height: 17,
-                          px: 0.35,
-                          display: "inline-flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          borderRadius: 10,
-                          fontSize: 9,
-                          fontWeight: 800,
-                          bgcolor: selected
-                            ? "rgba(255,255,255,.18)"
-                            : "#e5e7eb",
-                          color: selected ? "#fff" : "#6b7280",
-                        }}
-                      >
-                        {itemCount}
+                      <Box component="span" sx={{ minWidth: 17, height: 17, px: 0.35, display: "inline-flex",
+                        alignItems: "center", justifyContent: "center", borderRadius: 10, fontSize: 9, fontWeight: 800,
+                        bgcolor: selected ? "rgba(255,255,255,.18)" : "#e5e7eb",
+                        color: selected ? "#fff" : "#6b7280" }}>
+                        {categoryCount(c.id)}
                       </Box>
                     </Box>
                   </Button>
@@ -601,75 +460,43 @@ export default function PublicMenuPage() {
         </Box>
 
         {/* Product grid */}
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: 1.35,
-            px: 1.5,
-            pt: 1.4,
-            pb: 2,
-          }}
-        >
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 1.35,
+          px: 1.5, pt: 1.4, pb: 2 }}>
           {visible.map((p) => (
             <Box
               key={p.id}
-              sx={{
-                border: "1px solid #e8eaed",
-                borderRadius: "14px",
-                overflow: "hidden",
-                bgcolor: "#fff",
-                minWidth: 0,
-                boxShadow: "0 2px 8px rgba(15,23,42,.035)",
-                transition: "transform .18s ease, box-shadow .18s ease",
-                "&:active": { transform: "scale(.985)" },
-              }}
+              sx={{ display: "flex", flexDirection: "column", border: "1px solid #e8eaed", borderRadius: "14px",
+                overflow: "hidden", bgcolor: "#fff", minWidth: 0, boxShadow: "0 2px 8px rgba(15,23,42,.035)",
+                transition: "transform .18s ease, box-shadow .18s ease", "&:active": { transform: "scale(.985)" } }}
             >
+              {/* Food photo poora card bharta hai, mobile photo bina kate dikhta hai */}
               <Box
                 component="img"
                 src={p.imageUrl || "https://placehold.co/300x200?text=Product"}
                 alt={p.name}
                 loading="lazy"
-                sx={{
-                  width: "100%",
-                  height: 150,
-                  display: "block",
-                  objectFit: "contain",
-                  bgcolor: "#fff",
-                  pt: 1,
-                  boxSizing: "border-box",
-                }}
+                sx={{ width: "100%", height: 150, display: "block", bgcolor: "#fff", boxSizing: "border-box",
+                  objectFit: isFood ? "cover" : "contain", pt: isFood ? 0 : 1 }}
               />
-              <Box sx={{ p: 1.15 }}>
-                <Typography
-                  fontWeight={750}
-                  fontSize={13}
-                  noWrap
-                  color="#1f2937"
-                >
+              <Box sx={{ p: 1.15, flex: 1, display: "flex", flexDirection: "column" }}>
+                {/* lamba naam 2 line me */}
+                <Typography fontWeight={750} fontSize={13} color="#1f2937"
+                  sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+                    overflow: "hidden", lineHeight: 1.35 }}>
                   {p.name}
                 </Typography>
-                <Box sx={{ ...row, mt: 0.9 }}>
+                <Box sx={{ ...row, mt: "auto", pt: 0.9 }}>
                   <Typography fontWeight={850} fontSize={14} color="#111827">
                     {money(p.price)}
                   </Typography>
                   {cart[p.id] ? (
-                    <Qty
-                      qty={cart[p.id]}
-                      onChange={(d) => change(p.id, d)}
-                    />
+                    <Qty qty={cart[p.id]} onChange={(d) => change(p.id, d)} />
                   ) : (
                     <IconButton
                       size="small"
                       onClick={() => change(p.id, 1)}
-                      sx={{
-                        width: 31,
-                        height: 31,
-                        bgcolor: GREEN,
-                        color: "#fff",
-                        boxShadow: "0 3px 8px rgba(22,163,74,.2)",
-                        "&:hover": { bgcolor: "#15803d" },
-                      }}
+                      sx={{ width: 31, height: 31, bgcolor: GREEN, color: "#fff",
+                        boxShadow: "0 3px 8px rgba(22,163,74,.2)", "&:hover": { bgcolor: "#15803d" } }}
                     >
                       <AddIcon fontSize="small" />
                     </IconButton>
@@ -693,21 +520,9 @@ export default function PublicMenuPage() {
 
         {/* Floating cart bar */}
         {count > 0 && (
-          <Box
-            sx={{
-              position: "fixed",
-              bottom: 0,
-              left: "50%",
-              transform: "translateX(-50%)",
-              width: "100%",
-              maxWidth: 480,
-              p: 1.5,
-              bgcolor: "rgba(255,255,255,.96)",
-              backdropFilter: "blur(12px)",
-              borderTop: "1px solid #edf0f2",
-              zIndex: 6,
-            }}
-          >
+          <Box sx={{ position: "fixed", bottom: 0, left: "50%", transform: "translateX(-50%)", width: "100%",
+            maxWidth: 480, boxSizing: "border-box", p: 1.5, bgcolor: "rgba(255,255,255,.96)",
+            backdropFilter: "blur(12px)", borderTop: "1px solid #edf0f2", zIndex: 6 }}>
             <Button
               fullWidth
               size="large"
@@ -734,49 +549,26 @@ export default function PublicMenuPage() {
         <TopBar title="Your Cart" onBack={() => setStep("menu")} />
         <Box sx={{ p: 2 }}>
           {cartItems.map((p) => (
-            <Box
-              key={p.id}
-              sx={{
-                ...row,
-                py: 1.5,
-                borderBottom: "1px solid #f3f4f6",
-              }}
-            >
+            <Box key={p.id} sx={{ ...row, py: 1.5, borderBottom: "1px solid #f3f4f6" }}>
               <Box
                 component="img"
                 src={p.imageUrl || "https://placehold.co/120x120?text=Product"}
                 alt=""
-                sx={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: 2,
-                  objectFit: "contain",
-                }}
+                sx={{ width: 56, height: 56, borderRadius: 2, objectFit: isFood ? "cover" : "contain" }}
               />
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography fontWeight={700} noWrap>
-                  {p.name}
-                </Typography>
-                <Typography color="text.secondary">
-                  {money(p.price)}
-                </Typography>
+                <Typography fontWeight={700} noWrap>{p.name}</Typography>
+                <Typography color="text.secondary">{money(p.price)}</Typography>
               </Box>
               <Qty qty={p.qty} onChange={(d) => change(p.id, d)} />
-              <IconButton
-                size="small"
-                color="error"
-                onClick={() => change(p.id, -p.qty)}
-              >
+              <IconButton size="small" color="error" onClick={() => change(p.id, -p.qty)}>
                 <DeleteOutlineIcon fontSize="small" />
               </IconButton>
             </Box>
           ))}
 
           {!cartItems.length && (
-            <Typography
-              sx={{ py: 6, textAlign: "center" }}
-              color="text.secondary"
-            >
+            <Typography sx={{ py: 6, textAlign: "center" }} color="text.secondary">
               Your cart is empty.
             </Typography>
           )}
@@ -806,12 +598,8 @@ export default function PublicMenuPage() {
       <Shell>
         <TopBar title="Confirm Your Order" onBack={() => setStep("cart")} />
         <Box sx={{ p: 2.5, display: "grid", gap: 1.5 }}>
-          <TextField
-            label="Name"
-            autoComplete="name"
-            value={form.name}
-            onChange={(e) => update("name", e.target.value)}
-          />
+          <TextField label="Name" autoComplete="name" value={form.name}
+            onChange={(e) => update("name", e.target.value)} />
 
           <TextField
             label="Mobile (WhatsApp)"
@@ -819,29 +607,16 @@ export default function PublicMenuPage() {
             autoComplete="tel"
             value={form.phone}
             inputProps={{ inputMode: "numeric", maxLength: 10 }}
-            onChange={(e) =>
-              update("phone", e.target.value.replace(/\D/g, "").slice(0, 10))
-            }
+            onChange={(e) => update("phone", e.target.value.replace(/\D/g, "").slice(0, 10))}
             error={!!form.phone && !phoneOk}
             helperText={
-              form.phone && !phoneOk
-                ? "Enter a 10-digit number"
-                : "Order updates will be sent to this number"
+              form.phone && !phoneOk ? "Enter a 10-digit number" : "Order updates will be sent to this number"
             }
           />
 
-          <Button
-            variant="outlined"
-            startIcon={<MyLocationIcon />}
-            onClick={getLocation}
-            disabled={locating}
-            sx={outline}
-          >
-            {locating
-              ? "Getting location..."
-              : coords
-              ? "Update my location"
-              : "Use my current location"}
+          <Button variant="outlined" startIcon={<MyLocationIcon />} onClick={getLocation}
+            disabled={locating} sx={outline}>
+            {locating ? "Getting location..." : coords ? "Update my location" : "Use my current location"}
           </Button>
 
           {coords && (
@@ -876,7 +651,7 @@ export default function PublicMenuPage() {
             label="Suggestions (optional)"
             multiline
             minRows={2}
-            placeholder="e.g. Preferred colour or variant"
+            placeholder={text.note}
             value={form.note}
             inputProps={{ maxLength: 150 }}
             onChange={(e) => update("note", e.target.value)}
@@ -895,13 +670,7 @@ export default function PublicMenuPage() {
             </Box>
           ))}
 
-          <Box
-            sx={{
-              ...row,
-              pt: 1.5,
-              borderTop: "1px solid #e5e7eb",
-            }}
-          >
+          <Box sx={{ ...row, pt: 1.5, borderTop: "1px solid #e5e7eb" }}>
             <Typography fontWeight={700}>Total Amount:</Typography>
             <Typography fontWeight={800}>{money(total)}</Typography>
           </Box>
@@ -940,8 +709,8 @@ export default function PublicMenuPage() {
           <Typography sx={{ mt: 1.5 }} color="text.secondary">
             {waNumber ? (
               <>
-                Press <b>Send</b> in WhatsApp to send order{" "}
-                <b>#{order.orderNumber}</b> to the store.
+                Press <b>Send</b> in WhatsApp to send order <b>#{order.orderNumber}</b> to the{" "}
+                {isFood ? "restaurant" : "store"}.
               </>
             ) : (
               <>
@@ -950,19 +719,10 @@ export default function PublicMenuPage() {
             )}
           </Typography>
 
-          <WhatsAppButton
-            number={waNumber}
-            text={order.message}
-            label="Send order on WhatsApp"
-          />
+          <WhatsAppButton number={waNumber} text={order.message} label="Send order on WhatsApp" />
 
-          <Button
-            fullWidth
-            size="large"
-            variant="contained"
-            onClick={() => setStep("track")}
-            sx={{ ...solid, mt: 1.5 }}
-          >
+          <Button fullWidth size="large" variant="contained" onClick={() => setStep("track")}
+            sx={{ ...solid, mt: 1.5 }}>
             Track Order
           </Button>
         </Box>
@@ -970,22 +730,20 @@ export default function PublicMenuPage() {
     );
   }
 
+  const place = isFood ? "restaurant" : "store";
   const LABEL = {
-    NEW: "Order received. Waiting for the store to accept",
+    NEW: `Order received. Waiting for the ${place} to accept`,
     CONFIRMED: "Order accepted",
-    PROCESSING: "Your order is being packed. It will be ready soon",
+    PROCESSING: text.processing,
     READY: "Your order is ready!",
     SHIPPED: "Your order is on the way",
     COMPLETED: "Order delivered. Thank you!",
-    CANCELLED: "Sorry, the store couldn't accept your order",
+    CANCELLED: `Sorry, the ${place} couldn't accept your order`,
   };
 
   return (
     <Shell>
-      <TopBar
-        title={`Order #${order.orderNumber}`}
-        onBack={() => setStep("menu")}
-      />
+      <TopBar title={`Order #${order.orderNumber}`} onBack={() => setStep("menu")} />
 
       <Box sx={{ p: 3, textAlign: "center" }}>
         {!tracking ? (
@@ -994,11 +752,7 @@ export default function PublicMenuPage() {
           <>
             <Chip
               label={tracking.status}
-              sx={{
-                bgcolor:
-                  tracking.status === "CANCELLED" ? "#fee2e2" : "#dcfce7",
-                fontWeight: 700,
-              }}
+              sx={{ bgcolor: tracking.status === "CANCELLED" ? "#fee2e2" : "#dcfce7", fontWeight: 700 }}
             />
 
             <Typography sx={{ mt: 2 }} fontWeight={600}>
@@ -1007,16 +761,8 @@ export default function PublicMenuPage() {
 
             <Box sx={{ mt: 3, textAlign: "left" }}>
               {(tracking.timelines || []).map((t, i) => (
-                <Typography
-                  key={i}
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ py: 0.4 }}
-                >
-                  {new Date(t.createdAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}{" "}
+                <Typography key={i} variant="body2" color="text.secondary" sx={{ py: 0.4 }}>
+                  {new Date(t.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{" "}
                   — {t.status}
                 </Typography>
               ))}
@@ -1025,11 +771,7 @@ export default function PublicMenuPage() {
             <WhatsAppButton
               number={waNumber}
               text={tracking.status === "NEW" ? order.message : "track"}
-              label={
-                tracking.status === "NEW"
-                  ? "Send order on WhatsApp"
-                  : "Get updates on WhatsApp"
-              }
+              label={tracking.status === "NEW" ? "Send order on WhatsApp" : "Get updates on WhatsApp"}
             />
           </>
         )}
