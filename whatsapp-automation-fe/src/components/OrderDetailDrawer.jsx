@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert, Avatar, Box, Button, Chip, Drawer, IconButton, Link, Menu, MenuItem,
-  OutlinedInput, Rating, Stack, Tab, Tabs, Typography,
+  OutlinedInput, Rating, Stack, Tab, Tabs, Typography, useMediaQuery,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import LocalMallOutlinedIcon from "@mui/icons-material/LocalMallOutlined";
@@ -15,6 +15,10 @@ import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import PrintOutlinedIcon from "@mui/icons-material/PrintOutlined";
 import ForumIcon from "@mui/icons-material/Forum";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import PhoneIcon from "@mui/icons-material/Phone";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
 import SendIcon from "@mui/icons-material/Send";
 import DoneIcon from "@mui/icons-material/Done";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
@@ -93,6 +97,8 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
   const [sending, setSending] = useState(false);
   const [view, setView] = useState("chat");
   const [anchor, setAnchor] = useState(null);
+  const isMobile = useMediaQuery("(max-width:899.95px)", { noSsr: true });
+  const [more, setMore] = useState(null);
   const checkNewMessage = useOrderSound("/notification.mp3");
   const chatRef = useRef(null);
   const currentId = useRef(orderId);
@@ -130,6 +136,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
     setError("");
     setView("chat");
     setAnchor(null);
+    setMore(null);
     load();
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
@@ -139,7 +146,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
   useEffect(() => {
     const el = chatRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [count, view]);
+  }, [count, view, isMobile]);
 
   const send = async () => {
     if (!text.trim() || sending) return;
@@ -329,7 +336,153 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
     </Stack>
   );
 
-  if (inline) {
+  const name = o?.customerName || o?.contact?.name || "Customer";
+  const initial = name.trim().charAt(0).toUpperCase();
+  const timeOf = (d) => new Date(d).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  const dayOf = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const chipSx = { flexShrink: 0, textTransform: "none", fontWeight: 700, color: "#111a36", bgcolor: "#fff",
+    border: "1px solid #e3e6f0", borderRadius: 6, px: 1.75, "&:hover": { bgcolor: "#fff" } };
+
+  // Mobile screen: WhatsApp chat jaisa design
+  const mobileContent = (
+    <Stack sx={{ height: "100%", bgcolor: "#f1efea" }}>
+      <Stack direction="row" spacing={1}
+        sx={{ alignItems: "center", bgcolor: GREEN, color: "#fff", px: 1, pt: "calc(12px + env(safe-area-inset-top))", pb: 1.5, borderRadius: "0 0 14px 14px" }}>
+        <IconButton onClick={onClose} aria-label="Back" sx={{ color: "#fff" }}><ArrowBackIcon /></IconButton>
+        <Avatar sx={{ width: 48, height: 48, bgcolor: "#e0e5f6", color: "#33457a", fontWeight: 800 }}>{o ? initial : ""}</Avatar>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography noWrap sx={{ fontWeight: 800, fontSize: 18 }}>{o ? name : "Loading..."}</Typography>
+          {o && <Typography noWrap variant="body2" sx={{ opacity: 0.9 }}>{lastText}</Typography>}
+        </Box>
+        {o?.contact?.phone && (
+          <IconButton aria-label="Call customer" href={`tel:${formatPhone(o.contact.phone)}`} sx={{ color: "#fff" }}><PhoneIcon /></IconButton>
+        )}
+        {o && <IconButton aria-label="More" onClick={(e) => setMore(e.currentTarget)} sx={{ color: "#fff" }}><MoreVertIcon /></IconButton>}
+      </Stack>
+
+      {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
+
+      {o && (
+        <>
+          {/* Order summary strip */}
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center", mx: 1.5, mt: 1.25, px: 1.5, py: 1, bgcolor: "#fff", borderRadius: 3 }}>
+            <LocalMallOutlinedIcon sx={{ color: GREEN }} />
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography noWrap sx={{ fontWeight: 800, fontSize: 14 }}>{o.orderNumber} · ₹{o.totalAmount}</Typography>
+              <Typography noWrap variant="caption" component="div" sx={{ color: "text.secondary" }}>
+                {o.items.map((i) => `${i.productName} x ${i.quantity}`).join(", ")}
+              </Typography>
+            </Box>
+            <Chip size="small" label={ui.label || o.status} sx={{ bgcolor: ui.bg, color: ui.color, fontWeight: 700 }} />
+          </Stack>
+
+          {view === "chat" ? (
+            <Box ref={chatRef} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 1.5, py: 1.25 }}>
+              {data.messages.map((m, idx) => {
+                const out = m.direction === "OUTBOUND";
+                const Tick = m.status === "SENT" ? DoneIcon : DoneAllIcon;
+                const newDay = idx === 0 || dayOf(m.createdAt) !== dayOf(data.messages[idx - 1].createdAt);
+                return (
+                  <Box key={m.id}>
+                    {newDay && (
+                      <Box sx={{ textAlign: "center", mb: 1.25 }}>
+                        <Chip size="small" label={dayOf(m.createdAt)} sx={{ bgcolor: "#dfe3ea", fontWeight: 600 }} />
+                      </Box>
+                    )}
+                    <Stack direction="row" spacing={1} sx={{ justifyContent: out ? "flex-end" : "flex-start", alignItems: "flex-start", mb: 1.25 }}>
+                      {!out && <Avatar sx={{ width: 36, height: 36, fontSize: 15, bgcolor: "#e0e5f6", color: "#33457a" }}>{initial}</Avatar>}
+                      <Box sx={{ maxWidth: "78%", px: 1.5, py: 1, borderRadius: out ? "16px 4px 16px 16px" : "4px 16px 16px 16px",
+                        bgcolor: out ? "#d9fdd3" : "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.1)" }}>
+                        <Typography sx={{ fontSize: 15, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{formatText(m.content)}</Typography>
+                        <Stack direction="row" spacing={0.5} sx={{ justifyContent: "flex-end", alignItems: "center" }}>
+                          <Typography variant="caption" sx={{ color: "text.secondary" }}>{timeOf(m.createdAt)}</Typography>
+                          {out && (m.status === "FAILED"
+                            ? <Typography variant="caption" sx={{ color: "error.main" }}>failed</Typography>
+                            : <Tick sx={{ fontSize: 16, color: m.status === "READ" ? "#1d9bf0" : "#6b7280" }} />)}
+                        </Stack>
+                      </Box>
+                    </Stack>
+                  </Box>
+                );
+              })}
+            </Box>
+          ) : (
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", m: 1.5, p: 2, bgcolor: "#fff", borderRadius: 3 }}>
+              <Stack spacing={1.25} sx={{ alignItems: "flex-start" }}>
+                {o.items.map((i) => (
+                  <Stack key={i.id} direction="row" sx={{ width: "100%", justifyContent: "space-between" }}>
+                    <Typography>{i.productName} x {i.quantity}</Typography>
+                    <Typography>₹{i.quantity * i.price}</Typography>
+                  </Stack>
+                ))}
+                <Typography sx={{ color: GREEN, fontWeight: 800, fontSize: 20 }}>Total: ₹{o.totalAmount}</Typography>
+                <Typography variant="body2">Phone: {formatPhone(o.contact?.phone)}</Typography>
+                <Typography variant="body2">Address: {o.deliveryAddress || (o.tableNumber ? `Table ${o.tableNumber}` : "-")}</Typography>
+                {hasPin && (
+                  <Link variant="body2" target="_blank" rel="noreferrer" sx={{ color: GREEN }}
+                    href={`https://maps.google.com/?q=${o.deliveryLat},${o.deliveryLng}`}>View on map</Link>
+                )}
+                <Typography variant="body2">Order time: {dayOf(o.createdAt)}, {timeOf(o.createdAt)}</Typography>
+                <Chip size="small" color={PAY_COLOR[o.paymentStatus] || "default"} label={`Payment: ${o.paymentStatus || "-"}`} />
+                <Typography variant="body2">Payment method: {o.paymentMethod || "Not selected"}</Typography>
+                <Typography variant="body2">Source: {o.source === "QR_MENU" ? "QR menu" : "WhatsApp"}</Typography>
+                <Typography variant="body2">Note: {o.note || "-"}</Typography>
+                {rating ? <Rating size="small" readOnly value={rating} /> : <Typography variant="body2" sx={{ color: "text.secondary" }}>No rating yet</Typography>}
+              </Stack>
+            </Box>
+          )}
+
+          <Box sx={{ bgcolor: "#f8f9fd", borderRadius: "18px 18px 0 0", px: 1.25, pt: 1.25, pb: "calc(10px + env(safe-area-inset-bottom))" }}>
+            <Stack direction="row" spacing={1}>
+              <OutlinedInput fullWidth placeholder="Type a message..." value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && send()}
+                sx={{ bgcolor: "#fff", borderRadius: 6, height: 50 }} />
+              <IconButton aria-label="Send" disabled={sending || !text.trim()} onClick={send}
+                sx={{ bgcolor: GREEN, color: "#fff", width: 50, height: 50, flexShrink: 0,
+                  "&:hover": { bgcolor: "#056b34" }, "&.Mui-disabled": { bgcolor: "#9ccdb1", color: "#fff" } }}>
+                <SendIcon />
+              </IconButton>
+            </Stack>
+
+            <Box sx={{ display: "flex", gap: 1, overflowX: "auto", py: 1.25, "&::-webkit-scrollbar": { display: "none" } }}>
+              <Button startIcon={<AutorenewIcon />} disabled={!actions.length} onClick={(e) => setAnchor(e.currentTarget)} sx={chipSx}>
+                Update Status
+              </Button>
+              <Button startIcon={view === "chat" ? <DescriptionOutlinedIcon /> : <ForumIcon />}
+                onClick={() => setView(view === "chat" ? "details" : "chat")} sx={chipSx}>
+                {view === "chat" ? "Order Details" : "Chat"}
+              </Button>
+              <Button startIcon={<PrintOutlinedIcon />} sx={chipSx}
+                onClick={() => !printInvoice(o) && setError("Allow pop-ups to print the invoice")}>
+                Invoice
+              </Button>
+            </Box>
+
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "center", bgcolor: "#e3f7ea", borderRadius: 4, py: 0.75 }}>
+              <SmartToyOutlinedIcon sx={{ color: GREEN }} />
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {data.botPaused ? "Bot is Paused" : "Bot is Active"} · {windowOpen ? "Reply window open" : "Template required"}
+              </Typography>
+              {data.botPaused && <Button size="small" onClick={resumeBot}>Resume</Button>}
+            </Stack>
+          </Box>
+
+          <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+            {actions.map(([status, label]) => (
+              <MenuItem key={status} onClick={() => changeStatus(status)}>{label}</MenuItem>
+            ))}
+          </Menu>
+          <Menu anchorEl={more} open={!!more} onClose={() => setMore(null)}>
+            <MenuItem onClick={() => { setView("details"); setMore(null); }}>Order details</MenuItem>
+            <MenuItem onClick={() => { setMore(null); if (!printInvoice(o)) setError("Allow pop-ups to print the invoice"); }}>Print invoice</MenuItem>
+          </Menu>
+        </>
+      )}
+    </Stack>
+  );
+
+  if (inline && !isMobile) {
     if (!orderId) return null;
     return (
       <Box sx={{ width: 420, flexShrink: 0, position: "sticky", top: 0, height: "100vh", borderLeft: "1px solid #e5e7eb" }}>
@@ -340,7 +493,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
   return (
     <Drawer anchor="right" open={!!orderId} onClose={onClose}
       sx={{ "& .MuiDrawer-paper": { width: { xs: "100%", sm: 440 } } }}>
-      {content}
+      {isMobile ? mobileContent : content}
     </Drawer>
   );
 }
