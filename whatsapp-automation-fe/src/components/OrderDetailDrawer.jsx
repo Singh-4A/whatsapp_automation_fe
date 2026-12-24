@@ -22,9 +22,12 @@ import SmartToyOutlinedIcon from "@mui/icons-material/SmartToyOutlined";
 import SendIcon from "@mui/icons-material/Send";
 import DoneIcon from "@mui/icons-material/Done";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
+import ShareIcon from "@mui/icons-material/Share";
+import TableRestaurantIcon from "@mui/icons-material/TableRestaurant";
+import { printInvoice, shareInvoice, splitPlace } from "../../src/components/utils/invoicePdf";
 import useOrderSound from "../hooks/useOrderSound";
 
-const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+const API_URL = import.meta.env.VITE_API_BASE_URL || "https://whatsapp-automation-be-fcij.onrender.com/api";
 export const GREEN = "#078a43";
 
 // ECOMMERCE (mobile shop, kirana) me "Preparing" ki jagah "Packing" dikhega
@@ -52,30 +55,6 @@ export const formatPhone = (p) => (p ? `+${String(p).replace(/^\+/, "")}` : "");
 
 const PAY_COLOR = { PAID: "success", FAILED: "error", PENDING: "warning" };
 
-const escapeHtml = (v) =>
-  String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-function printInvoice(o) {
-  const w = window.open("", "_blank", "width=420,height=640");
-  if (!w) return false;
-  const rows = o.items
-    .map((i) => `<tr><td>${escapeHtml(i.productName)} x ${i.quantity}</td><td align="right">₹${i.quantity * i.price}</td></tr>`)
-    .join("");
-  w.document.write(`<title>Invoice ${escapeHtml(o.orderNumber)}</title>
-    <body style="font-family:sans-serif;padding:16px">
-    <h2>Invoice ${escapeHtml(o.orderNumber)}</h2>
-    <p>${new Date(o.createdAt).toLocaleString("en-IN")}<br>
-    ${escapeHtml(o.customerName || o.contact?.name)}<br>${escapeHtml(formatPhone(o.contact?.phone))}<br>
-    ${escapeHtml(o.deliveryAddress || (o.tableNumber ? `Table ${o.tableNumber}` : ""))}</p>
-    <table width="100%" cellpadding="4">${rows}
-    <tr><td><b>Total</b></td><td align="right"><b>₹${o.totalAmount}</b></td></tr></table>
-    <p>Payment: ${escapeHtml(o.paymentStatus)} ${escapeHtml(o.paymentMethod)}</p></body>`);
-  w.document.close();
-  w.focus();
-  w.print();
-  return true;
-}
-
 // WhatsApp ka *bold* dikhane ke liye
 const formatText = (t) =>
   String(t).split(/(\*[^*\n]+\*)/g).map((part, i) =>
@@ -102,6 +81,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
   const [anchor, setAnchor] = useState(null);
   const isMobile = useMediaQuery("(max-width:899.95px)", { noSsr: true });
   const [more, setMore] = useState(null);
+  const [notice, setNotice] = useState("");
   const checkNewMessage = useOrderSound("/notification.mp3");
   const chatRef = useRef(null);
   const currentId = useRef(orderId);
@@ -140,6 +120,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
     setView("chat");
     setAnchor(null);
     setMore(null);
+    setNotice("");
     load();
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
@@ -176,6 +157,17 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
   };
 
   const o = data?.order;
+  const { table, address } = splitPlace(o);
+
+  const share = async () => {
+    try {
+      if ((await shareInvoice(o)) === "downloaded") {
+        setNotice("PDF download ho gayi. WhatsApp chat me 📎 se attach karke bhej do.");
+      }
+    } catch {
+      setError("Couldn't create the PDF");
+    }
+  };
   const ui = STATUS_UI[o?.status] || {};
   const actions = NEXT_ACTIONS[o?.status] || [];
   const hasPin = o?.deliveryLat != null && o?.deliveryLng != null;
@@ -222,8 +214,16 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
               </Stack>
 
               <Stack direction="row" spacing={1.5} sx={{ mt: 1.5, p: 1.5, bgcolor: "#ecfaf1", borderRadius: 2 }}>
+                {table && (
+                  <InfoBlock icon={<TableRestaurantIcon />} title="Table">
+                    <Box component="span" sx={{ fontSize: 22, fontWeight: 800 }}>{table}</Box>
+                    <br />Dine-in
+                  </InfoBlock>
+                )}
+                {table && (address || hasPin) && <Box sx={{ borderLeft: "1px solid #cfe8d9" }} />}
+                {(!table || address || hasPin) && (
                 <InfoBlock icon={<LocationOnOutlinedIcon />} title="Address">
-                  {o.deliveryAddress || (o.tableNumber ? `Table ${o.tableNumber}` : "-")}
+                  {address || "-"}
                   {hasPin && (
                     <Link target="_blank" rel="noreferrer" sx={{ display: "block", color: GREEN }}
                       href={`https://maps.google.com/?q=${o.deliveryLat},${o.deliveryLng}`}>
@@ -231,6 +231,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
                     </Link>
                   )}
                 </InfoBlock>
+                )}
                 <Box sx={{ borderLeft: "1px solid #cfe8d9" }} />
                 <InfoBlock icon={<CalendarMonthOutlinedIcon />} title="Order Time">
                   {new Date(o.createdAt).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
@@ -253,17 +254,24 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
                   ))}
                 </Box>
                 <Typography sx={{ color: GREEN, fontWeight: 800, fontSize: 20, my: 1 }}>Total: ₹{o.totalAmount}</Typography>
-                <Stack direction="row" spacing={1.5}>
+                <Stack spacing={1}>
                   <Button fullWidth variant="contained" disabled={!actions.length} onClick={(e) => setAnchor(e.currentTarget)}
                     startIcon={<AutorenewIcon />} endIcon={<KeyboardArrowDownIcon />}
-                    sx={{ textTransform: "none", whiteSpace: "nowrap", fontWeight: 700, bgcolor: "#ee6c0a", "&:hover": { bgcolor: "#d45f07" } }}>
+                    sx={{ textTransform: "none", fontWeight: 700, bgcolor: "#ee6c0a", "&:hover": { bgcolor: "#d45f07" } }}>
                     Update Status
                   </Button>
-                  <Button fullWidth variant="outlined" color="inherit" startIcon={<PrintOutlinedIcon />}
-                    onClick={() => !printInvoice(o) && setError("Allow pop-ups to print the invoice")}
-                    sx={{ textTransform: "none", whiteSpace: "nowrap", fontWeight: 700, borderColor: "#d1d5db" }}>
-                    Print Invoice
-                  </Button>
+                  <Stack direction="row" spacing={1}>
+                    <Button fullWidth variant="outlined" color="inherit" startIcon={<PrintOutlinedIcon />}
+                      onClick={() => !printInvoice(o) && setError("Allow pop-ups to print the invoice")}
+                      sx={{ textTransform: "none", fontWeight: 700, borderColor: "#d1d5db" }}>
+                      Print Invoice
+                    </Button>
+                    <Button fullWidth variant="contained" startIcon={<ShareIcon />} onClick={share}
+                      sx={{ textTransform: "none", fontWeight: 700, color: "#fff", bgcolor: GREEN, "&:hover": { bgcolor: "#056b34" } }}>
+                      Share PDF
+                    </Button>
+                  </Stack>
+                  {notice && <Alert severity="info" onClose={() => setNotice("")}>{notice}</Alert>}
                 </Stack>
                 <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
                   {actions.map(([status, label]) => (
@@ -311,7 +319,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
                 <Chip size="small" color={PAY_COLOR[o.paymentStatus] || "default"} label={`Payment: ${o.paymentStatus || "-"}`} />
                 <Typography variant="body2">Payment method: {o.paymentMethod || "Not selected"}</Typography>
                 <Typography variant="body2">Source: {o.source === "QR_MENU" ? "QR menu" : "WhatsApp"}</Typography>
-                <Typography variant="body2">Table: {o.tableNumber || "-"}</Typography>
+                <Typography variant="body2">Table: {table || "-"}</Typography>
                 <Typography variant="body2">Note: {o.note || "-"}</Typography>
                 {rating ? <Rating size="small" readOnly value={rating} /> : <Typography variant="body2" sx={{ color: "text.secondary" }}>No rating yet</Typography>}
               </Stack>
@@ -371,7 +379,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
           <Stack direction="row" spacing={1} sx={{ alignItems: "center", mx: 1.5, mt: 1.25, px: 1.5, py: 1, bgcolor: "#fff", borderRadius: 3 }}>
             <LocalMallOutlinedIcon sx={{ color: GREEN }} />
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography noWrap sx={{ fontWeight: 800, fontSize: 14 }}>{o.orderNumber} · ₹{o.totalAmount}</Typography>
+              <Typography noWrap sx={{ fontWeight: 800, fontSize: 14 }}>{o.orderNumber} · ₹{o.totalAmount}{table ? ` · Table ${table}` : ""}</Typography>
               <Typography noWrap variant="caption" component="div" sx={{ color: "text.secondary" }}>
                 {o.items.map((i) => `${i.productName} x ${i.quantity}`).join(", ")}
               </Typography>
@@ -420,7 +428,8 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
                 ))}
                 <Typography sx={{ color: GREEN, fontWeight: 800, fontSize: 20 }}>Total: ₹{o.totalAmount}</Typography>
                 <Typography variant="body2">Phone: {formatPhone(o.contact?.phone)}</Typography>
-                <Typography variant="body2">Address: {o.deliveryAddress || (o.tableNumber ? `Table ${o.tableNumber}` : "-")}</Typography>
+                {table && <Typography sx={{ fontWeight: 800 }}>Table: {table}</Typography>}
+                {(!table || address) && <Typography variant="body2">Address: {address || "-"}</Typography>}
                 {hasPin && (
                   <Link variant="body2" target="_blank" rel="noreferrer" sx={{ color: GREEN }}
                     href={`https://maps.google.com/?q=${o.deliveryLat},${o.deliveryLng}`}>View on map</Link>
@@ -458,9 +467,14 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
               </Button>
               <Button startIcon={<PrintOutlinedIcon />} sx={chipSx}
                 onClick={() => !printInvoice(o) && setError("Allow pop-ups to print the invoice")}>
-                Invoice
+                Print
+              </Button>
+              <Button startIcon={<ShareIcon />} onClick={share} sx={chipSx}>
+                Share PDF
               </Button>
             </Box>
+
+            {notice && <Alert severity="info" onClose={() => setNotice("")} sx={{ mb: 1 }}>{notice}</Alert>}
 
             <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "center", bgcolor: "#e3f7ea", borderRadius: 4, py: 0.75 }}>
               <SmartToyOutlinedIcon sx={{ color: GREEN }} />
