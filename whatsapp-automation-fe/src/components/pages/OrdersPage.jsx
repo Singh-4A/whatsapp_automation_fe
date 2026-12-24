@@ -23,6 +23,8 @@ import SoupKitchenIcon from "@mui/icons-material/SoupKitchen";
 import CurrencyRupeeIcon from "@mui/icons-material/CurrencyRupee";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import DeliveryDiningIcon from "@mui/icons-material/DeliveryDining";
+import TableRestaurantIcon from "@mui/icons-material/TableRestaurant";
+import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
 import ListAltIcon from "@mui/icons-material/ListAlt";
 import OrderDetailDrawer, { GREEN, isShop, STATUS_UI, NEXT_ACTIONS, formatPhone } from "../OrderDetailDrawer";
 import useOrderSound from "../../hooks/useOrderSound";
@@ -105,24 +107,53 @@ const shortTime = (date) => {
     : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 };
 
-const COLUMNS = ["Order ID", "Customer", "Address", "Items", "Total", "Status", "Action"];
+const isRestaurant = () => localStorage.getItem("businessType") === "RESTAURANT";
+
+// Table column sirf restaurant me dikhega
+const getColumns = () =>
+  ["Order ID", "Customer", ...(isRestaurant() ? ["Table"] : []), "Address", "Items", "Total", "Status", "Action"];
+
+// Menu page dine-in order ko "Dine-in - Table 5" address me bhejta hai, yahan use alag karte hain
+const splitPlace = (order) => {
+  const raw = String(order.deliveryAddress || "").trim();
+  const dineIn = raw.match(/^Dine-in\s*-\s*Table\s*(.+)$/i);
+  if (dineIn) return { table: dineIn[1], address: "" };
+  return { table: order.tableNumber ? String(order.tableNumber) : "", address: raw };
+};
+
+const Dash = () => <Typography variant="body2" sx={{ color: "#a0a7b8" }}>—</Typography>;
+
+const TableBadge = ({ table }) => (
+  <Chip size="small" icon={<TableRestaurantIcon />} label={`Table ${table}`}
+    sx={{ bgcolor: "#eef2ff", color: "#3730a3", fontWeight: 800, "& .MuiChip-icon": { color: "#3730a3" } }} />
+);
 
 // Address column: lamba address 2 line me cut hoga, hover par poora dikhega
 const AddressCell = ({ order }) => {
-  const text = order.deliveryAddress || (order.tableNumber ? `Table ${order.tableNumber}` : "");
+  const { table, address } = splitPlace(order);
   const hasPin = order.deliveryLat != null && order.deliveryLng != null;
+
+  if (!address && !hasPin) {
+    if (!table) return <Dash />;
+    // Restaurant me table alag column me hai, to yahan sirf "Dine-in"
+    return isRestaurant()
+      ? <Typography variant="body2" sx={{ color: "text.secondary" }}>Dine-in</Typography>
+      : <TableBadge table={table} />;
+  }
+
   return (
-    <Box sx={{ minWidth: 160, maxWidth: 240 }}>
-      {(text || !hasPin) && (
-        <Typography variant="body2" title={text}
+    <Box sx={{ minWidth: 180, maxWidth: 260 }}>
+      {address && (
+        <Typography variant="body2" title={address}
           sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", wordBreak: "break-word" }}>
-          {text || "-"}
+          {address}
         </Typography>
       )}
       {hasPin && (
-        <Link variant="body2" target="_blank" rel="noreferrer" sx={{ color: GREEN }}
+        <Link variant="body2" underline="hover" target="_blank" rel="noreferrer"
+          sx={{ color: GREEN, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 0.3, mt: 0.25 }}
           href={`https://maps.google.com/?q=${order.deliveryLat},${order.deliveryLng}`}>
-          View on map
+          <LocationOnOutlinedIcon sx={{ fontSize: 16 }} /> View on map
         </Link>
       )}
     </Box>
@@ -133,18 +164,9 @@ const AddressCell = ({ order }) => {
 const SkeletonRows = ({ rows = 5 }) =>
   Array.from({ length: rows }, (_, r) => (
     <TableRow key={r}>
-      <TableCell><Skeleton width={70} /></TableCell>
-      <TableCell><Skeleton width={110} /><Skeleton width={90} height={16} /></TableCell>
-      <TableCell><Skeleton width={150} /></TableCell>
-      <TableCell><Skeleton width={160} /></TableCell>
-      <TableCell><Skeleton width={50} /></TableCell>
-      <TableCell><Skeleton variant="rounded" width={70} height={24} sx={{ borderRadius: 4 }} /></TableCell>
-      <TableCell>
-        <Stack direction="row" spacing={1}>
-          <Skeleton variant="rounded" width={70} height={30} />
-          <Skeleton variant="rounded" width={70} height={30} />
-        </Stack>
-      </TableCell>
+      {getColumns().map((h) => (
+        <TableCell key={h}><Skeleton width={h === "Items" || h === "Address" ? 140 : 70} /></TableCell>
+      ))}
     </TableRow>
   ));
 
@@ -160,6 +182,7 @@ const OrderCard = ({ order, selected, onOpen, onMore }) => {
   const ui = getUi(order.status);
   const name = order.customerName || order.contact?.name || "Customer";
   const isNew = order.status === "NEW";
+  const { table, address } = splitPlace(order);
   return (
     <Box sx={{ position: "relative", mb: 1 }}>
       <ButtonBase onClick={onOpen}
@@ -176,6 +199,11 @@ const OrderCard = ({ order, selected, onOpen, onMore }) => {
           <Typography noWrap variant="caption" sx={{ color: "#8089a0" }}>
             {order.orderNumber} · ₹{order.totalAmount}
           </Typography>
+          {table ? (
+            <Box sx={{ mt: 0.5 }}><TableBadge table={table} /></Box>
+          ) : address ? (
+            <Typography noWrap variant="caption" sx={{ display: "block", color: "#58617a" }}>📍 {address}</Typography>
+          ) : null}
         </Box>
         <Stack spacing={0.75} sx={{ alignItems: "flex-end", flexShrink: 0 }}>
           <Typography variant="caption" sx={{ color: "#58617a" }}>{shortTime(order.createdAt)}</Typography>
@@ -268,7 +296,7 @@ export default function OrdersPage() {
   const filtered = orders.filter(
     (o) =>
       inRange(o.createdAt, range) &&
-      (!q || [o.orderNumber, o.customerName, o.contact?.name, o.contact?.phone, o.deliveryAddress]
+      (!q || [o.orderNumber, o.customerName, o.contact?.name, o.contact?.phone, o.deliveryAddress, o.tableNumber]
         .some((v) => String(v || "").toLowerCase().includes(q)))
   );
   const tabs = isFertilizer() ? FERT_TABS : TABS;
@@ -414,16 +442,21 @@ export default function OrdersPage() {
         ))}
       </Tabs>
 
-      <Paper elevation={0} sx={{ borderRadius: 3, overflow: "hidden", border: "1px solid #eaecf0" }}>
+      <Paper elevation={0} sx={{ borderRadius: "16px", overflow: "hidden", border: "1px solid #e4e7ee" }}>
         <Box sx={{ overflowX: "auto" }}>
-          <Table size="small" sx={{ "& td": { py: 1.25 }, "& th": { py: 2, fontWeight: 800 } }}>
+          <Table size="small" sx={{
+            "& td": { py: 1.5, px: 2, verticalAlign: "middle" },
+            "& th": { py: 1.5, px: 2, fontWeight: 800, fontSize: 12, color: "#58617a", bgcolor: "#f8f9fc",
+              textTransform: "uppercase", letterSpacing: 0.5, whiteSpace: "nowrap" },
+          }}>
             <TableHead>
-              <TableRow>{COLUMNS.map((h) => <TableCell key={h}>{h}</TableCell>)}</TableRow>
+              <TableRow>{getColumns().map((h) => <TableCell key={h}>{h}</TableCell>)}</TableRow>
             </TableHead>
             <TableBody>
               {loading && <SkeletonRows />}
               {pageRows.map((o) => {
                 const ui = getUi(o.status);
+                const { table } = splitPlace(o);
                 return (
                   <TableRow key={o.id} hover selected={openId === o.id}>
                     <TableCell>
@@ -436,6 +469,9 @@ export default function OrdersPage() {
                       <Typography sx={{ fontWeight: 600 }}>{o.customerName || o.contact?.name}</Typography>
                       <Typography variant="body2" sx={{ color: "text.secondary" }}>{formatPhone(o.contact?.phone)}</Typography>
                     </TableCell>
+                    {isRestaurant() && (
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>{table ? <TableBadge table={table} /> : <Dash />}</TableCell>
+                    )}
                     <TableCell><AddressCell order={o} /></TableCell>
                     <TableCell>{o.items.map((i) => <div key={i.id}>{i.productName} ({i.quantity})</div>)}</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>₹{o.totalAmount}</TableCell>
@@ -462,7 +498,7 @@ export default function OrdersPage() {
               })}
               {!loading && !rows.length && (
                 <TableRow>
-                  <TableCell colSpan={COLUMNS.length} align="center" sx={{ py: 6, color: "text.secondary" }}>
+                  <TableCell colSpan={getColumns().length} align="center" sx={{ py: 6, color: "text.secondary" }}>
                     No orders found.
                   </TableCell>
                 </TableRow>

@@ -15,6 +15,8 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import SearchIcon from "@mui/icons-material/Search";
 import MyLocationIcon from "@mui/icons-material/MyLocation";
+import TableRestaurantIcon from "@mui/icons-material/TableRestaurant";
+import DeliveryDiningIcon from "@mui/icons-material/DeliveryDining";
 import FertilizerStore from "./FertilizerStore";
 
 const API_URL =
@@ -22,6 +24,7 @@ const API_URL =
 
 const GREEN = "#16a34a";
 const DARK = "#111827";
+const HEADER_BG = "linear-gradient(135deg, #111827 0%, #1f2937 65%, #14532d 140%)";
 const money = (n) => `₹${Number(n).toFixed(0)}`;
 const waLink = (number, text) =>
   `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
@@ -48,21 +51,41 @@ const FOOD_TEXT = {
 
 const solid = {
   bgcolor: GREEN,
-  borderRadius: 3,
+  color: "#fff",
+  borderRadius: 10,
   py: 1.4,
   fontWeight: 800,
   textTransform: "none",
   boxShadow: "0 5px 14px rgba(22,163,74,.18)",
-  "&:hover": { bgcolor: "#15803d", boxShadow: "0 7px 18px rgba(22,163,74,.24)" },
+  "&:hover": { bgcolor: "#15803d", color: "#fff", boxShadow: "0 7px 18px rgba(22,163,74,.24)" },
 };
 
 const outline = {
   borderColor: GREEN,
   color: GREEN,
-  borderRadius: 3,
+  borderRadius: 10,
   py: 1.4,
   fontWeight: 700,
   textTransform: "none",
+};
+
+const card = {
+  border: "1px solid #e8eaed",
+  borderRadius: "14px",
+  bgcolor: "#fff",
+  boxShadow: "0 2px 8px rgba(15,23,42,.035)",
+};
+
+const field = {
+  "& .MuiOutlinedInput-root": {
+    borderRadius: "14px",
+    bgcolor: "#f8fafc",
+    fontSize: 14,
+    "& fieldset": { borderColor: "#e5e7eb" },
+    "&:hover fieldset": { borderColor: "#bbf7d0" },
+    "&.Mui-focused fieldset": { borderColor: GREEN, borderWidth: 1 },
+  },
+  "& .MuiInputLabel-root.Mui-focused": { color: GREEN },
 };
 
 const row = {
@@ -71,6 +94,13 @@ const row = {
   justifyContent: "space-between",
   gap: 1,
 };
+
+const clamp = (lines) => ({
+  display: "-webkit-box",
+  WebkitLineClamp: lines,
+  WebkitBoxOrient: "vertical",
+  overflow: "hidden",
+});
 
 const Shell = ({ children }) => (
   <Box sx={{ minHeight: "100vh", bgcolor: "#eef0f2", display: "flex", justifyContent: "center" }}>
@@ -82,7 +112,8 @@ const Shell = ({ children }) => (
 );
 
 const TopBar = ({ title, onBack }) => (
-  <Box sx={{ ...row, p: 1.5, bgcolor: DARK, color: "#fff", position: "sticky", top: 0, zIndex: 5 }}>
+  <Box sx={{ ...row, p: 1.5, color: "#fff", background: HEADER_BG, position: "sticky", top: 0, zIndex: 5,
+    borderBottomLeftRadius: 22, borderBottomRightRadius: 22 }}>
     <IconButton onClick={onBack} sx={{ color: "#fff" }}>
       <ArrowBackIcon />
     </IconButton>
@@ -134,6 +165,8 @@ export default function PublicMenuPage() {
   });
   const [step, setStep] = useState(order ? "success" : "menu");
   const [form, setForm] = useState({ name: "", phone: "", address: "", note: "", crop: "" });
+  const [orderType, setOrderType] = useState("dinein"); // "dinein" | "delivery" (sirf restaurant)
+  const [table, setTable] = useState(""); // customer khud type karta hai
   const [coords, setCoords] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locErr, setLocErr] = useState("");
@@ -211,11 +244,14 @@ export default function PublicMenuPage() {
 
   const update = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
+  const dineIn = isFood && orderType === "dinein";
+
   const phoneOk = /^\d{10}$/.test(form.phone);
   const address = form.address.trim();
   // Fertilizer me crop ka naam note ke saath jata hai
   const note = [form.crop.trim() && `Crop: ${form.crop.trim()}`, form.note.trim()].filter(Boolean).join(", ");
-  const canPlace = form.name.trim() && phoneOk && (address || coords) && count > 0;
+  const hasPlace = dineIn ? !!table.trim() : !!(address || coords);
+  const canPlace = form.name.trim() && phoneOk && hasPlace && count > 0;
 
   // GPS coordinates -> readable address (OpenStreetMap)
   const fillAddress = async (lat, lng) => {
@@ -269,6 +305,10 @@ export default function PublicMenuPage() {
     const waWin = waNumber ? window.open("", "_blank") : null;
     if (waWin) waWin.opener = null;
 
+    // Dine-in me table number hi address field me jata hai, taaki backend badalna na pade
+    const orderAddress = dineIn ? `Dine-in - Table ${table.trim()}` : address;
+    const orderCoords = dineIn ? null : coords;
+
     try {
       const res = await fetch(`${API_URL}/public/orders`, {
         method: "POST",
@@ -277,8 +317,8 @@ export default function PublicMenuPage() {
           businessId,
           name: form.name.trim(),
           phone: form.phone,
-          address,
-          location: coords,
+          address: orderAddress,
+          location: orderCoords,
           note,
           items: cartItems.map((p) => ({ productId: p.id, quantity: p.qty })),
         }),
@@ -295,8 +335,9 @@ export default function PublicMenuPage() {
         "",
         `Name: ${form.name.trim()}`,
         `Mobile: ${form.phone}`,
-        ...(address ? [`Address: ${address}`] : []),
-        ...(coords ? [`Location: ${mapLink(coords)}`] : []),
+        ...(dineIn ? [`Dine-in: Table ${table.trim()}`] : []),
+        ...(!dineIn && address ? [`Address: ${address}`] : []),
+        ...(orderCoords ? [`Location: ${mapLink(orderCoords)}`] : []),
         ...(note ? [`Note: ${note}`] : []),
         "",
         ...cartItems.map((p) => `• ${p.name} x${p.qty} = ${money(p.price * p.qty)}`),
@@ -304,7 +345,7 @@ export default function PublicMenuPage() {
         `Total: ${money(json.totalAmount)}`,
       ].join("\n");
 
-      const placed = { ...json, message };
+      const placed = { ...json, message, dineIn };
 
       setOrder(placed);
       setTracking(null);
@@ -367,7 +408,7 @@ export default function PublicMenuPage() {
       <Shell>
         {/* Store header */}
         <Box sx={{ color: "#fff", px: 2.5, pt: 3, pb: 3.2, borderBottomLeftRadius: 22, borderBottomRightRadius: 22,
-          background: "linear-gradient(135deg, #111827 0%, #1f2937 65%, #14532d 140%)" }}>
+          background: HEADER_BG }}>
           <Typography variant="h5" fontWeight={900} letterSpacing={-0.4}>
             {data.business.name}
           </Typography>
@@ -477,8 +518,7 @@ export default function PublicMenuPage() {
           {visible.map((p) => (
             <Box
               key={p.id}
-              sx={{ display: "flex", flexDirection: "column", border: "1px solid #e8eaed", borderRadius: "14px",
-                overflow: "hidden", bgcolor: "#fff", minWidth: 0, boxShadow: "0 2px 8px rgba(15,23,42,.035)",
+              sx={{ ...card, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0,
                 transition: "transform .18s ease, box-shadow .18s ease", "&:active": { transform: "scale(.985)" } }}
             >
               {/* Food photo poora card bharta hai, mobile photo bina kate dikhti hai */}
@@ -492,11 +532,14 @@ export default function PublicMenuPage() {
               />
               <Box sx={{ p: 1.15, flex: 1, display: "flex", flexDirection: "column" }}>
                 {/* lamba naam 2 line me */}
-                <Typography fontWeight={750} fontSize={13} color="#1f2937"
-                  sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-                    overflow: "hidden", lineHeight: 1.35 }}>
+                <Typography fontWeight={750} fontSize={13} color="#1f2937" sx={{ ...clamp(2), lineHeight: 1.35 }}>
                   {p.name}
                 </Typography>
+                {p.caption && (
+                  <Typography fontSize={11} color="#6b7280" sx={{ ...clamp(2), lineHeight: 1.45, mt: 0.4 }}>
+                    {p.caption}
+                  </Typography>
+                )}
                 <Box sx={{ ...row, mt: "auto", pt: 0.9 }}>
                   <Typography fontWeight={850} fontSize={14} color="#111827">
                     {money(p.price)}
@@ -559,23 +602,31 @@ export default function PublicMenuPage() {
     return (
       <Shell>
         <TopBar title="Your Cart" onBack={() => setStep("menu")} />
-        <Box sx={{ p: 2 }}>
+        <Box sx={{ p: 1.5, display: "grid", gap: 1.35 }}>
           {cartItems.map((p) => (
-            <Box key={p.id} sx={{ ...row, py: 1.5, borderBottom: "1px solid #f3f4f6" }}>
+            <Box key={p.id} sx={{ ...card, ...row, p: 1.15, gap: 1.2 }}>
               <Box
                 component="img"
                 src={p.imageUrl || "https://placehold.co/120x120?text=Product"}
                 alt=""
-                sx={{ width: 56, height: 56, borderRadius: 2, objectFit: isFood ? "cover" : "contain" }}
+                sx={{ width: 68, height: 68, flexShrink: 0, borderRadius: "12px",
+                  objectFit: isFood ? "cover" : "contain" }}
               />
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography fontWeight={700} noWrap>{p.name}</Typography>
-                <Typography color="text.secondary">{money(p.price)}</Typography>
+                <Typography fontWeight={750} fontSize={13} sx={clamp(2)}>{p.name}</Typography>
+                {p.caption && (
+                  <Typography fontSize={11} color="#6b7280" sx={clamp(1)}>{p.caption}</Typography>
+                )}
+                <Box sx={{ ...row, mt: 0.8 }}>
+                  <Typography fontWeight={850} fontSize={14}>{money(p.price * p.qty)}</Typography>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                    <Qty qty={p.qty} onChange={(d) => change(p.id, d)} />
+                    <IconButton size="small" color="error" onClick={() => change(p.id, -p.qty)}>
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
+                </Box>
               </Box>
-              <Qty qty={p.qty} onChange={(d) => change(p.id, d)} />
-              <IconButton size="small" color="error" onClick={() => change(p.id, -p.qty)}>
-                <DeleteOutlineIcon fontSize="small" />
-              </IconButton>
             </Box>
           ))}
 
@@ -585,9 +636,9 @@ export default function PublicMenuPage() {
             </Typography>
           )}
 
-          <Box sx={{ ...row, mt: 2 }}>
-            <Typography fontWeight={600}>Total Amount</Typography>
-            <Typography fontWeight={800}>{money(total)}</Typography>
+          <Box sx={{ ...card, ...row, p: 1.8 }}>
+            <Typography fontWeight={700}>Total Amount</Typography>
+            <Typography fontWeight={850}>{money(total)}</Typography>
           </Box>
 
           <Button
@@ -596,7 +647,7 @@ export default function PublicMenuPage() {
             variant="contained"
             disabled={!cartItems.length}
             onClick={() => setStep("confirm")}
-            sx={{ ...solid, mt: 3 }}
+            sx={{ ...solid, mt: 1 }}
           >
             Place Order
           </Button>
@@ -609,14 +660,47 @@ export default function PublicMenuPage() {
     return (
       <Shell>
         <TopBar title="Confirm Your Order" onBack={() => setStep("cart")} />
-        <Box sx={{ p: 2.5, display: "grid", gap: 1.5 }}>
-          <TextField label="Name" autoComplete="name" value={form.name}
+        <Box sx={{ p: 2, display: "grid", gap: 1.5 }}>
+          {/* Sirf restaurant: table par baithe hain ya ghar par mangwana hai */}
+          {isFood && (
+            <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1 }}>
+              {[
+                { id: "dinein", label: "At Restaurant", icon: <TableRestaurantIcon /> },
+                { id: "delivery", label: "Home Delivery", icon: <DeliveryDiningIcon /> },
+              ].map((o) => (
+                <Button
+                  key={o.id}
+                  variant={orderType === o.id ? "contained" : "outlined"}
+                  startIcon={o.icon}
+                  onClick={() => setOrderType(o.id)}
+                  sx={orderType === o.id ? solid : outline}
+                >
+                  {o.label}
+                </Button>
+              ))}
+            </Box>
+          )}
+
+          {dineIn && (
+            <TextField
+              label="Table Number"
+              placeholder="e.g. 5 or A2"
+              sx={field}
+              value={table}
+              inputProps={{ maxLength: 10 }}
+              helperText="Type the number written on your table"
+              onChange={(e) => setTable(e.target.value)}
+            />
+          )}
+
+          <TextField label="Name" autoComplete="name" sx={field} value={form.name}
             onChange={(e) => update("name", e.target.value)} />
 
           <TextField
             label="Mobile (WhatsApp)"
             type="tel"
             autoComplete="tel"
+            sx={field}
             value={form.phone}
             inputProps={{ inputMode: "numeric", maxLength: 10 }}
             onChange={(e) => update("phone", e.target.value.replace(/\D/g, "").slice(0, 10))}
@@ -626,65 +710,73 @@ export default function PublicMenuPage() {
             }
           />
 
-          <Button variant="outlined" startIcon={<MyLocationIcon />} onClick={getLocation}
-            disabled={locating} sx={outline}>
-            {locating ? "Getting location..." : coords ? "Update my location" : "Use my current location"}
-          </Button>
+          {!dineIn && (
+            <>
+              <Button variant="outlined" startIcon={<MyLocationIcon />} onClick={getLocation}
+                disabled={locating} sx={outline}>
+                {locating ? "Getting location..." : coords ? "Update my location" : "Use my current location"}
+              </Button>
 
-          {coords && (
-            <Alert severity="success" onClose={() => setCoords(null)}>
-              Location added.{" "}
-              <a href={mapLink(coords)} target="_blank" rel="noreferrer">
-                Check on map
-              </a>
-            </Alert>
+              {coords && (
+                <Alert severity="success" onClose={() => setCoords(null)}>
+                  Location added.{" "}
+                  <a href={mapLink(coords)} target="_blank" rel="noreferrer">
+                    Check on map
+                  </a>
+                </Alert>
+              )}
+
+              {locErr && <Alert severity="warning">{locErr}</Alert>}
+
+              {coords && (
+                <Typography variant="caption" color="text.secondary">
+                  Address data © OpenStreetMap contributors
+                </Typography>
+              )}
+
+              <TextField
+                label="Delivery Address"
+                multiline
+                minRows={3}
+                autoComplete="street-address"
+                sx={field}
+                value={form.address}
+                inputProps={{ maxLength: 300 }}
+                helperText="Check the address and add your house no. / landmark"
+                onChange={(e) => update("address", e.target.value)}
+              />
+            </>
           )}
-
-          {locErr && <Alert severity="warning">{locErr}</Alert>}
-
-          {coords && (
-            <Typography variant="caption" color="text.secondary">
-              Address data © OpenStreetMap contributors
-            </Typography>
-          )}
-
-          <TextField
-            label="Delivery Address"
-            multiline
-            minRows={3}
-            autoComplete="street-address"
-            value={form.address}
-            inputProps={{ maxLength: 300 }}
-            helperText="Check the address and add your house no. / landmark"
-            onChange={(e) => update("address", e.target.value)}
-          />
 
           <TextField
             label="Suggestions (optional)"
             multiline
             minRows={2}
             placeholder={text.note}
+            sx={field}
             value={form.note}
             inputProps={{ maxLength: 150 }}
             onChange={(e) => update("note", e.target.value)}
           />
 
-          <Typography fontWeight={700} sx={{ mt: 1 }}>
-            Order Items:
-          </Typography>
+          <Box sx={{ ...card, p: 1.8, display: "grid", gap: 0.8 }}>
+            <Typography fontWeight={800} fontSize={13}>
+              Order Items
+            </Typography>
 
-          {cartItems.map((p) => (
-            <Box key={p.id} sx={row}>
-              <Typography>{p.name}</Typography>
-              <Typography color="text.secondary">
-                x{p.qty} &nbsp; {money(p.price * p.qty)}
-              </Typography>
+            {cartItems.map((p) => (
+              <Box key={p.id} sx={row}>
+                <Typography fontSize={14}>{p.name}</Typography>
+                <Typography fontSize={14} color="text.secondary" noWrap>
+                  x{p.qty} &nbsp; {money(p.price * p.qty)}
+                </Typography>
+              </Box>
+            ))}
+
+            <Box sx={{ ...row, pt: 1.2, borderTop: "1px solid #e5e7eb" }}>
+              <Typography fontWeight={700}>Total Amount</Typography>
+              <Typography fontWeight={850}>{money(total)}</Typography>
             </Box>
-          ))}
-
-          <Box sx={{ ...row, pt: 1.5, borderTop: "1px solid #e5e7eb" }}>
-            <Typography fontWeight={700}>Total Amount:</Typography>
-            <Typography fontWeight={800}>{money(total)}</Typography>
           </Box>
 
           {placeErr && <Alert severity="error">{placeErr}</Alert>}
@@ -749,7 +841,7 @@ export default function PublicMenuPage() {
     PROCESSING: text.processing,
     READY: "Your order is ready!",
     SHIPPED: "Your order is on the way",
-    COMPLETED: "Order delivered. Thank you!",
+    COMPLETED: order.dineIn ? "Order served. Enjoy your meal!" : "Order delivered. Thank you!",
     CANCELLED: `Sorry, the ${place} couldn't accept your order`,
   };
 
