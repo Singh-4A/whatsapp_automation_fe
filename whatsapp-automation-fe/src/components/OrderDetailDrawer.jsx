@@ -51,6 +51,21 @@ export const NEXT_ACTIONS = {
   SHIPPED: [["COMPLETED", "Mark delivered"]],
 };
 
+const MessageBody = ({ m, onLoad }) => {
+  const url = m.meta?.media?.url;
+  return (
+    <>
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer">
+          <img src={url} alt="Customer image" onLoad={onLoad}
+            style={{ display: "block", width: 220, maxWidth: "100%", borderRadius: 8, marginBottom: 4 }} />
+        </a>
+      )}
+      {!(url && m.content === "📷 Image") && formatText(m.content)}
+    </>
+  );
+};
+
 export const formatPhone = (p) => (p ? `+${String(p).replace(/^\+/, "")}` : "");
 
 const PAY_COLOR = { PAID: "success", FAILED: "error", PENDING: "warning" };
@@ -132,6 +147,12 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
     if (el) el.scrollTop = el.scrollHeight;
   }, [count, view, isMobile]);
 
+  // image load hone ke baad chat niche tak scroll
+  const scrollDown = () => {
+    const el = chatRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+
   const send = async () => {
     if (!text.trim() || sending) return;
     setSending(true);
@@ -199,7 +220,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
           <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflowY: "auto" }}>
             <Box sx={{ px: 2.5, pt: 2 }}>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
-                <Avatar sx={{ width: 56, height: 56, bgcolor: "#e3e9fb", color: "#1e3a8a" }}><PersonIcon fontSize="large" /></Avatar>
+                <Avatar src={o.contact?.profilePicUrl || undefined} sx={{ width: 56, height: 56, bgcolor: "#e3e9fb", color: "#1e3a8a" }}><PersonIcon fontSize="large" /></Avatar>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{o.customerName || o.contact?.name || "Customer"}</Typography>
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
@@ -298,8 +319,8 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
                   return (
                     <Box key={m.id} sx={{ display: "flex", justifyContent: out ? "flex-end" : "flex-start", mb: 1 }}>
                       <Box sx={{ maxWidth: "85%", px: 1.5, py: 1, borderRadius: 2, bgcolor: out ? "#d9fdd3" : "#fff", boxShadow: "0 1px 4px rgba(0,0,0,.12)" }}>
-                        <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                          {formatText(m.content)}
+                        <Typography variant="body2" component="div" sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                          <MessageBody m={m} onLoad={scrollDown} />
                         </Typography>
                         <Stack direction="row" spacing={0.5} sx={{ justifyContent: "flex-end", alignItems: "center" }}>
                           <Typography variant="caption" sx={{ color: "text.secondary" }}>
@@ -360,7 +381,7 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
       <Stack direction="row" spacing={1}
         sx={{ alignItems: "center", bgcolor: GREEN, color: "#fff", px: 1, pt: "calc(12px + env(safe-area-inset-top))", pb: 1.5, borderRadius: "0 0 14px 14px" }}>
         <IconButton onClick={onClose} aria-label="Back" sx={{ color: "#fff" }}><ArrowBackIcon /></IconButton>
-        <Avatar sx={{ width: 48, height: 48, bgcolor: "#e0e5f6", color: "#33457a", fontWeight: 800 }}>{o ? initial : ""}</Avatar>
+        <Avatar src={o?.contact?.profilePicUrl || undefined} sx={{ width: 48, height: 48, bgcolor: "#e0e5f6", color: "#33457a", fontWeight: 800 }}>{o ? initial : ""}</Avatar>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography noWrap sx={{ fontWeight: 800, fontSize: 18 }}>{o ? name : "Loading..."}</Typography>
           {o && <Typography noWrap variant="body2" sx={{ opacity: 0.9 }}>{lastText}</Typography>}
@@ -401,10 +422,12 @@ export default function OrderDetailDrawer({ orderId, onClose, onStatus, inline }
                       </Box>
                     )}
                     <Stack direction="row" spacing={1} sx={{ justifyContent: out ? "flex-end" : "flex-start", alignItems: "flex-start", mb: 1.25 }}>
-                      {!out && <Avatar sx={{ width: 36, height: 36, fontSize: 15, bgcolor: "#e0e5f6", color: "#33457a" }}>{initial}</Avatar>}
+                      {!out && <Avatar src={o.contact?.profilePicUrl || undefined} sx={{ width: 36, height: 36, fontSize: 15, bgcolor: "#e0e5f6", color: "#33457a" }}>{initial}</Avatar>}
                       <Box sx={{ maxWidth: "78%", px: 1.5, py: 1, borderRadius: out ? "16px 4px 16px 16px" : "4px 16px 16px 16px",
                         bgcolor: out ? "#d9fdd3" : "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.1)" }}>
-                        <Typography sx={{ fontSize: 15, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{formatText(m.content)}</Typography>
+                        <Typography component="div" sx={{ fontSize: 15, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                          <MessageBody m={m} onLoad={scrollDown} />
+                        </Typography>
                         <Stack direction="row" spacing={0.5} sx={{ justifyContent: "flex-end", alignItems: "center" }}>
                           <Typography variant="caption" sx={{ color: "text.secondary" }}>{timeOf(m.createdAt)}</Typography>
                           {out && (m.status === "FAILED"
