@@ -19,7 +19,7 @@ const EMPTY = { name: "", brand: "", categoryId: "", caption: "", price: "", sto
 const GRID = { display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", lg: "1fr 1fr 1fr" }, gap: 2 };
 const errorText = (err, fallback) => err?.response?.data?.message || fallback;
 // Business type nikalne ke liye. Agar aapki koi business API pehle se hai to loadBusinessType usse badal do.
-const PUBLIC_API = import.meta.env.VITE_API_URL || "https://whatsapp-automation-be.onrender.com/api";
+const PUBLIC_API = import.meta.env.VITE_API_URL || "https://whatsapp-automation-be-fcij.onrender.com/api";
 
 export default function ProductsPage() {
     const businessId = localStorage.getItem("inbox:selectedBusinessId") || "";
