@@ -81,7 +81,7 @@ export const getApprovedTemplates = async ({
 
 // ✅ Contacts list by business
 export const getContacts = async ({ businessId, search = "", page = 1, limit = 200 }) => {
-  const res = await api.get(`/contacts/list`, {
+  const res = await api.get(`/contacts`, {
     params: { businessId, search, page, limit },
   });
   return res?.data;
